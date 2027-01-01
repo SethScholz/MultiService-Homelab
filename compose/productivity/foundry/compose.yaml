@@ -11,6 +11,7 @@ services:
       FOUNDRY_TELEMETRY: "false"
       CONTAINER_PRESERVE_CONFIG: "false"
       FOUNDRY_COMPRESS_WEBSOCKET: "true"
+      FOUNDRY_HOSTNAME: "${FOUNDRY_HOSTNAME:?Set FOUNDRY_HOSTNAME}"
       FOUNDRY_PROXY_PORT: "8443"
       FOUNDRY_PROXY_SSL: "true"
       TZ: America/New_York
