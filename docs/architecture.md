@@ -20,11 +20,9 @@ The homelab is a single-host Linux environment running containerized media, gami
 | Path | Responsibility |
 |---|---|
 | `/opt/stacks/` | Compose files and deployment configuration |
-| `/srv/appdata/` | Target location for application configuration and databases |
+| `/srv/appdata/` | Application configuration and databases |
 | `/srv/shared/` | Shared media and service data |
-| `/srv/backups/` | Reserved for backup staging or destinations |
-
-Existing bind mounts and Docker volumes remain unchanged during initial Compose standardization. Data consolidation is a separate migration.
+| `/srv/backups/` | Backup staging and backup archives |
 
 ## Compose organization
 
@@ -44,7 +42,7 @@ Jellyfin runs as UID/GID 0:0 and has the host's Intel graphics device mapped thr
 
 ### Sonarr and Bazarr
 
-Both services are attached to Docker's existing `bridge` network and the shared external bridge network named `media`. Compose must retain both network attachments.
+Both services use the shared external Docker bridge network named `media`. Their Compose definitions intentionally do not attach them to the built-in `bridge` network.
 
 ### Minecraft
 
@@ -60,7 +58,7 @@ Keep unrelated workloads isolated by default. Declare shared networks explicitly
 
 ## Storage and resilience
 
-Mirrored disks provide redundancy against a single member-disk failure, not backup. RAID does not protect against deletion, corruption, malicious changes, or host-level loss. There is currently no independent local backup device.
+Mirrored disks provide redundancy against a single member-disk failure, not backup. RAID does not protect against deletion, corruption, malicious changes, or host-level loss. The current backup posture and remaining gaps are documented in [Storage and Backup Posture](storage.md).
 
 ## Security
 
