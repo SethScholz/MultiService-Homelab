@@ -1,6 +1,6 @@
 # Self-Hosted Homelab Infrastructure
 
-A documented, containerized homelab built around a Linux server, Docker Compose, redundant storage, and private remote access.
+A documented, containerized homelab built around a Linux server, Docker Compose, redundant storage, and remote access.
 
 This repository contains sanitized deployment definitions, architecture decisions, operational procedures, and service documentation. It does not contain runtime application data, credentials, private host details, or backups.
 
@@ -13,9 +13,9 @@ This repository contains sanitized deployment definitions, architecture decision
 | Bazarr | Subtitle management | Deployed and verified |
 | Minecraft | Modded game server, Forge 1.20.1 | Deployed and verified |
 | Foundry VTT | Virtual tabletop | Deployed and verified |
-| Immich | Photo and video management | Planned |
+| Immich | Photo and video management | Deployed; mobile backup validation in progress |
 
-The five existing services have been standardized as independent Docker Compose projects under `/opt/stacks/`. Immich is intentionally deferred until the independent backup strategy and deployment prerequisites are established.
+The services are managed as independent Docker Compose projects under `/opt/stacks/`. Immich is deployed with managed uploads, a local PostgreSQL database, Valkey, and machine-learning service.
 
 ## Repository organization
 
@@ -24,7 +24,7 @@ compose/
 ├── media/{jellyfin,sonarr,bazarr}/
 ├── gaming/minecraft/
 ├── productivity/foundry/
-└── photos/immich/             # Planned
+└── photos/immich/
 docs/
 scripts/
 ```
@@ -35,14 +35,23 @@ Each service has an independent Compose project. Host-local `.env` files contain
 
 ```text
 /opt/stacks/                 # Compose projects and deployment configuration
-/srv/appdata/                # Persistent configuration for services using appdata
+/srv/appdata/                # Persistent service configuration, databases, and caches
 /srv/shared/                 # Shared media and service-owned data, including Foundry
+/srv/immich/library/         # Immich-managed photo and video uploads
 /srv/backups/                # Backup staging and local backup data
 ```
 
 Foundry is an intentional exception to the appdata convention: its configuration, application data, logs, and application backups remain under its existing `/srv/shared/foundry/` bind mounts. Its existing Docker cache volume is explicitly reused by Compose.
 
-The target layout does not imply that application data is moved automatically. Compose-file relocation and data migration are separate operations.
+Immich stores managed uploads separately from its PostgreSQL database and cache. Its database is on local HDD-backed ext4 storage, with Immich's HDD database setting enabled. The machine-learning model cache is a Docker-managed named volume.
+
+## Remote access
+
+Immich is published through Tailscale Funnel on HTTPS port `10000`, while its Docker host port remains bound to `127.0.0.1:2283`. The phone and desktop clients can use the Funnel HTTPS endpoint without running Tailscale themselves.
+
+Funnel makes the login page publicly reachable. Immich authentication remains required, and initial setup endpoints are disabled with `IMMICH_ALLOW_SETUP=false`. The deployment currently uses one administrator account; additional accounts are not provisioned. Do not interpret Funnel as an identity-aware access control layer.
+
+Other services retain their separately configured access paths. Do not expose a service by changing its bind address or Funnel route without reviewing its authentication and exposure requirements.
 
 ## Migration and operational principles
 
@@ -51,13 +60,14 @@ The target layout does not imply that application data is moved automatically. C
 - Preserve the shared external `media` network used by Sonarr and Bazarr.
 - Preserve Jellyfin's Intel graphics device mapping.
 - Preserve Foundry's existing Docker-managed cache volume explicitly.
-- Keep Immich tailnet-only when it is eventually deployed.
 - Validate Compose changes and compare them with the live configuration before recreating containers.
 - Retain migration backups until application-level verification and explicit acceptance are complete.
 
 ## Storage and backup posture
 
-The host uses mirrored storage for availability in the event of a single member-disk failure. **RAID is not a backup.** An independent backup destination and restore procedure have not yet been established and verified for the full data set. This is the next infrastructure priority before Immich deployment.
+The host uses mirrored storage for availability in the event of a single member-disk failure. **RAID is not a backup.** An independent backup destination and restore procedure have not yet been established and verified for the full data set, including Immich uploads and its database.
+
+The Immich mobile client has connected remotely and the initial phone upload is underway. Completion and full upload validation remain outstanding. Keep original photos and videos on the source device. Do not enable deletion or free-up-space workflows until an independent backup and restore process exists.
 
 ## Documentation
 

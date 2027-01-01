@@ -2,14 +2,14 @@
 
 ## Host layout
 
-Each existing service has an independent Compose project under `/opt/stacks/`:
+Each service has an independent Compose project under `/opt/stacks/`:
 
 ```text
 /opt/stacks/
 ├── media/{jellyfin,sonarr,bazarr}/
 ├── gaming/minecraft/
 ├── productivity/foundry/
-└── photos/immich/  # Planned
+└── photos/immich/
 ```
 
 Each service directory contains a `compose.yaml` and, where needed, a host-local `.env`. Persistent data remains outside the Compose project.
@@ -31,14 +31,15 @@ The quiet config check validates the Compose model without printing interpolated
 
 ## Existing deployment conventions
 
-The five existing services have been migrated to the standardized stack layout and functionally verified. The following requirements describe the live deployment assumptions that must be preserved during future maintenance.
+The services have been migrated to the standardized stack layout and verified. Preserve these live deployment assumptions during future maintenance.
 
 - **Jellyfin:** Preserve its config, cache, and media mounts, published port, root user setting, and `/dev/dri` mapping.
 - **Sonarr and Bazarr:** Preserve config and media mounts, published ports, and attachment to the external `media` network.
 - **Minecraft:** Preserve the server data directory, Java 17, Forge startup script, command arguments, port, 16 GiB memory limit, and container hardening. The server is Minecraft 1.20.1 with Forge 47.4.23.
 - **Foundry VTT:** Preserve the four bind mounts under the existing Foundry data directory and reference the exact existing Docker cache volume as an external volume mounted at `/data`. Keep the port bound to `127.0.0.1`. The host-local `.env` supplies the existing admin key, time-limited release URL, hostname, bind paths, and external volume identifier. Never commit the populated `.env` or replace the external volume with a new empty volume.
+- **Immich:** Preserve the upstream service topology (server, machine learning, Valkey, and PostgreSQL), managed upload path, local PostgreSQL path, cache path, and named model-cache volume. Keep the host publication bound to `127.0.0.1:2283`, enable `DB_STORAGE_TYPE=HDD` for HDD-backed database storage, and retain `IMMICH_ALLOW_SETUP=false` after initial account creation. The public Funnel listener uses HTTPS port `10000` and proxies to the loopback server. Do not publish port 2283 directly to the LAN or internet.
 
-The `.env.example` files contain placeholders only. Copy them to host-local `.env` files and populate them with the deployment's actual values before validation.
+The `.env.example` files contain placeholders only. Copy them to host-local `.env` files and populate them with the deployment's actual values before validation. The Immich database password must be generated uniquely and kept in the host-local `.env`.
 
 ## New service deployment and migration procedure
 
@@ -65,4 +66,4 @@ After migration, verify container state, logs, application access, network commu
 
 ## Access
 
-Publish only required ports. Bind reverse-proxy backends to loopback where appropriate. Private services must not be exposed publicly by accident. Immich must remain tailnet-only and must not be exposed through public port forwarding, a public reverse proxy, or Tailscale Funnel.
+Publish only required ports. Bind reverse-proxy backends to loopback where appropriate. Publicly reachable services must require application authentication, and account provisioning must be controlled. Immich is exposed through Tailscale Funnel on HTTPS port `10000`; this is public exposure, not tailnet-only access. The Immich backend remains bound to `127.0.0.1:2283`.

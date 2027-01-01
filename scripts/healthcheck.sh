@@ -23,8 +23,8 @@ check_container() {
 }
 
 check_http() {
-    local name="$1" port="$2" code
-    code=$(curl --silent --output /dev/null --write-out '%{http_code}' --max-time 5 "http://127.0.0.1:$port/" 2>/dev/null || true)
+    local name="$1" port="$2" path="${3:-/}" code
+    code=$(curl --silent --output /dev/null --write-out '%{http_code}' --max-time 5 "http://127.0.0.1:$port$path" 2>/dev/null || true)
     case "$code" in
         2??|3??|401|403) ok "$name responds on port $port (HTTP $code)." ;;
         *) critical "$name did not return an expected HTTP response on port $port (HTTP ${code:-no response})." ;;
@@ -49,7 +49,7 @@ else
 fi
 
 if docker info >/dev/null 2>&1; then
-    for container in jellyfin sonarr bazarr minecraft foundry; do
+    for container in jellyfin sonarr bazarr minecraft foundry immich_server immich_postgres immich_redis immich_machine_learning; do
         check_container "$container"
     done
 else
@@ -63,6 +63,7 @@ check_http "Jellyfin" 8096
 check_http "Sonarr" 8989
 check_http "Bazarr" 6767
 check_http "Foundry VTT" 30000
+check_http "Immich" 2283 /api/server/ping
 check_tcp "Minecraft" 25565
 
 echo
