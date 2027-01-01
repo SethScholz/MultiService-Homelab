@@ -24,9 +24,12 @@ This file records decisions that constrain the homelab design. Revisit a decisio
 
 **Decision:** Keep Compose definitions under `/opt/stacks/` and persistent data under host-managed storage.
 
-**Rationale:** Relocating a Compose file should not require moving application databases, media, uploads, or configuration. Separating these concerns reduces migration risk.
+**Rationale:** Relocating a Compose file should not inherently require moving application databases, media, uploads, or configuration. Keeping deployment files and application state in separate locations makes their lifecycle and backup requirements explicit.
 
-**Consequences:** Existing bind mounts and volumes remain unchanged during the first standardization pass. Data consolidation is a separate project.
+**Consequences:**
+- Compose projects and persistent data have separate directory responsibilities.
+- A Compose-only relocation should leave bind mounts and volumes unchanged.
+- If application data also needs relocation, handle it as an explicit data-migration step with its own backup, verification, rollback, and cleanup gates.
 
 ## ADR-003: Immich is tailnet-only
 
@@ -46,14 +49,18 @@ This file records decisions that constrain the homelab design. Revisit a decisio
 
 **Rationale:** Mirroring reproduces deletions and corruption and does not protect against host-level loss.
 
-**Consequences:** There is currently no independent local backup device and no complete independent backup of the media library. This is an accepted risk. Database exports and configuration copies are recovery aids, not a substitute for independent media storage.
+**Consequences:** There is no complete independent backup of the media library. Database exports and configuration copies are recovery aids, not a substitute for independent media storage. The current backup posture and gaps are documented in `docs/storage.md`.
 
-## ADR-005: Preserve existing data paths during Compose migration
+## ADR-005: Controlled per-service data migration
 
 **Status:** Accepted
 
-**Decision:** The first migration pass relocates Compose definitions without relocating persistent application data.
+**Decision:** Migrate persistent application data only one service at a time, with a verified backup, service shutdown, metadata-preserving copy, source/destination comparison, application-level validation, and explicit cleanup after acceptance.
 
-**Rationale:** Changing deployment location and data location simultaneously makes failures harder to diagnose and rollback harder.
+**Rationale:** A controlled sequence limits the blast radius and provides a recoverable checkpoint before old data is removed.
 
-**Consequences:** Existing host paths may remain nonuniform temporarily. Each service must be validated before a later data-layout migration is considered.
+**Consequences:**
+- Retain the original data until the replacement deployment is verified.
+- Retain the verified migration archive after cleanup.
+- Do not delete or replace Docker volumes as part of routine Compose operations.
+- A migration is not complete until the service has passed both technical and application-level checks.
