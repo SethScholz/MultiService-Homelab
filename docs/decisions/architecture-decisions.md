@@ -30,6 +30,7 @@ This file records decisions that constrain the homelab design. Revisit a decisio
 - Compose projects and persistent data have separate directory responsibilities.
 - A Compose-only relocation should leave bind mounts and volumes unchanged.
 - If application data also needs relocation, handle it as an explicit data-migration step with its own backup, verification, rollback, and cleanup gates.
+- Foundry retains its established data bind mounts under `/srv/shared/foundry/` and its existing external Docker cache volume.
 
 ## ADR-003: Immich is tailnet-only
 
@@ -61,6 +62,7 @@ This file records decisions that constrain the homelab design. Revisit a decisio
 
 **Consequences:**
 - Retain the original data until the replacement deployment is verified.
-- Retain the verified migration archive after cleanup.
+- Retain the verified migration archive until the migration is explicitly accepted.
+- After acceptance, remove temporary migration archives only when the user explicitly authorizes cleanup and any required independent backup policy is satisfied.
 - Do not delete or replace Docker volumes as part of routine Compose operations.
 - A migration is not complete until the service has passed both technical and application-level checks.
