@@ -1,0 +1,38 @@
+# Local environment and secrets
+.env
+.env.*
+!.env.example
+**/*.env
+**/*.env.*
+!**/.env.example
+secrets/
+**/secrets/
+*.secret
+*.pem
+*.key
+*.p12
+*.pfx
+
+# Runtime data and generated state
+**/cache/
+**/logs/
+**/backups/
+**/data/
+*.log
+*.pid
+
+# Local development artifacts
+.DS_Store
+Thumbs.db
+*.swp
+*.swo
+*~
+.venv/
+__pycache__/
+*.py[cod]
+
+# Local Compose overrides
+compose.override.yaml
+compose.override.yml
+docker-compose.override.yaml
+docker-compose.override.yml

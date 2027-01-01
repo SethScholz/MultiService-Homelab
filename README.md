@@ -1,150 +1,97 @@
 # Self-Hosted Homelab Infrastructure
 
-A self-hosted Linux server used to run containerized media and game
-services, with redundant storage, container isolation, and automated
-health monitoring.
+A documented, containerized homelab built around a Linux server, Docker Compose, redundant storage, and private remote access.
 
-## Overview
+This repository is the source of truth for **sanitized deployment definitions, architecture decisions, operational procedures, and service documentation**. It does not contain runtime application data, credentials, private host details, or backups.
 
-This project documents the design, deployment, and maintenance of a
-self-built Ubuntu Server system running several containerized services.
+## Project goals
 
-The server provides:
-
-- Media streaming through Jellyfin
-- Automated media management through Sonarr and Bazarr
-- A containerized Minecraft server
-- RAID 1 storage for system and application data
-- Automated infrastructure health checks
-
-The infrastructure is managed using Linux, Docker, Docker Compose, and
-Bash.
-
-## Hardware
-
-| Component | Specification |
-|---|---|
-| CPU | Intel Core i5-13600K |
-| RAM | 64 GB DDR4 |
-| GPU | NVIDIA GTX 1650 Ti |
-| Storage | 2 × 6 TB-class HDD |
-| Operating system | Ubuntu Server |
-
-## Architecture
-
-The server uses Docker to isolate application workloads from the host
-system.
-
-Jellyfin, Sonarr, and Bazarr use Docker's default bridge network and
-share access to the media filesystem. Minecraft is managed separately
-through Docker Compose on its own Compose-created network.
-
-Persistent storage is provided by two RAID 1 arrays:
-
-- `/dev/md0` — 64 GiB mounted at `/`
-- `/dev/md1` — 5.33 TiB mounted at `/srv`
-
-The shared media library is stored under:
-
-```text
-/srv/shared/media
-```
-
-See [`docs/architecture.md`](docs/architecture.md) for the complete
-architecture documentation.
+- Deploy each service as an independently managed Docker Compose project.
+- Keep deployment definitions separate from persistent application data.
+- Make changes reviewable, reproducible, and recoverable.
+- Limit service exposure to the network access each service actually requires.
+- Document storage, security, maintenance, and recovery limitations honestly.
 
 ## Services
 
-| Service | Technology | Port |
-|---|---|---:|
-| Jellyfin | Docker | 8096 |
-| Sonarr | Docker | 8989 |
-| Bazarr | Docker | 6767 |
-| Minecraft | Docker Compose | 25565 |
+| Service | Role | Status |
+|---|---|---|
+| Jellyfin | Media streaming | Running |
+| Sonarr | Media library management | Running |
+| Bazarr | Subtitle management | Running |
+| Minecraft | Game server | Running |
+| Foundry VTT | Virtual tabletop | Running |
+| Immich | Photo and video management | Planned |
 
-Service configuration and deployment details are documented in
-[`docs/deployment.md`](docs/deployment.md).
+Service deployment definitions are being standardized under the `compose/` directory. The live server migration is staged separately and will preserve existing application data.
 
-## Storage
+## Target host layout
 
-The server uses two independent RAID 1 arrays to provide redundancy
-against failure of a single member disk.
-
-The `/srv` array provides approximately 5.33 TiB of usable storage for
-the server's shared data.
-
-RAID is used for redundancy and is not considered a substitute for
-backups.
-
-See [`docs/storage.md`](docs/storage.md) for the complete storage
-configuration.
-
-## Automation
-
-The repository includes a Bash-based health check:
-
-```bash
-./scripts/healthcheck.sh
+```text
+/opt/stacks/                 # Compose projects and deployment configuration
+/srv/appdata/                # Target location for persistent application state
+/srv/shared/                 # Shared service data and media
+/srv/backups/                # Reserved for backup staging or destinations
 ```
 
-The script checks:
+The target layout does not imply that existing application data is moved automatically. Compose-file relocation and data migration are separate operations.
 
-- Docker daemon availability
-- Container state
-- Application responsiveness
-- Minecraft TCP availability
-- RAID health
-- Filesystem utilization
-- System load
-- Memory utilization
+## Target Compose organization
 
-The script returns the following exit codes:
+```text
+compose/
+├── media/
+│   ├── jellyfin/
+│   ├── sonarr/
+│   └── bazarr/
+├── gaming/
+│   └── minecraft/
+├── productivity/
+│   └── foundry/
+└── photos/
+    └── immich/
+```
 
-| Exit code | Status |
-|---:|---|
-| `0` | Healthy |
-| `1` | Warning |
-| `2` | Critical |
+Each service directory will contain its own `compose.yaml`. Environment files containing secrets remain on the host and are excluded from version control. Tracked `.env.example` files may document required variable names with placeholder values.
 
-This allows the health check to be used manually or integrated with
-future monitoring and automation.
+## Storage and backup posture
 
-## Security
+The host uses mirrored storage for availability in the event of a single member-disk failure. **RAID is not a backup.** It does not protect against accidental deletion, corruption, malware, or loss affecting the array.
 
-The Minecraft container is configured with several container-level
-security restrictions:
+There is currently no independent local backup device, and a complete independent backup of the media library is not available. Database exports and configuration copies are useful recovery aids, but they do not constitute a backup of the media itself. This limitation is documented as an accepted risk.
 
-- Runs as a non-root UID/GID
-- Drops all Linux capabilities
-- Enables `no-new-privileges`
-- Uses a memory limit
-- Uses a temporary `tmpfs` filesystem for `/tmp`
+## Network and security principles
 
-These settings reduce the privileges available to the Minecraft
-container and limit some operations it can perform on the host if the
-workload is compromised.
+- Expose only the ports required by each service.
+- Prefer private tailnet access for administrative and personal services.
+- Immich is intended to be accessible through Tailscale only, with no public ingress.
+- Keep credentials and host-specific configuration out of Git.
+- Use least privilege, explicit persistence, and container hardening where compatible with each workload.
+- Validate Compose changes before applying them to a running service.
 
 ## Documentation
 
-- [`Architecture`](docs/architecture.md) — System architecture,
-  hardware, services, storage, and container relationships
-- [`Deployment`](docs/deployment.md) — Service deployment and
-  operational procedures
-- [`Storage`](docs/storage.md) — RAID configuration, filesystems,
-  utilization, and persistent application data
+- [Architecture](docs/architecture.md)
+- [Deployment conventions](docs/deployment.md)
+- [Storage and backup posture](docs/storage.md)
+- [Architecture decisions](docs/decisions/architecture-decisions.md)
+
+## Operational safety
+
+Before applying a Compose change:
+
+```bash
+docker compose config -q
+docker compose ps
+```
+
+Review the effective configuration and persistent mounts before recreating a service. Never use `docker compose down -v` as a routine update command. Volume removal and data migration require an explicit, separately reviewed procedure.
 
 ## Technologies
 
-- Ubuntu Server
-- Linux
-- Docker
-- Docker Compose
+- Linux / Ubuntu Server
+- Docker Engine and Docker Compose
 - Bash
-- Git
-- RAID 1
-- ext4
-- Java
-- Jellyfin
-- Sonarr
-- Bazarr
-- Minecraft / Forge
+- Git and GitHub
+- Linux software RAID and ext4
+- Jellyfin, Sonarr, Bazarr, Minecraft, Foundry VTT, and Immich

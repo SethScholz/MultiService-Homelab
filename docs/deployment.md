@@ -1,227 +1,96 @@
-# Deployment
+# Deployment Conventions
 
-This document describes the deployment and configuration of the server's containerized services.
+## Scope
 
-## Host Environment
+This document defines how services are organized and operated. It is not a claim that every live service has completed migration to the target layout.
 
-The server runs Ubuntu Server and uses Docker Engine to host the application workloads.
+## Host directory convention
 
-The server uses two RAID 1 arrays:
-
-- `/dev/md0` — 64 GiB ext4 filesystem mounted at `/`
-- `/dev/md1` — 5.33 TiB ext4 filesystem mounted at `/srv`
-
-The shared media library is located at `/srv/shared/media`.
-
-## Docker Services
-
-The server runs four primary containerized services:
-
-| Service | Image | Port | Deployment |
-|---|---|---:|---|
-| Jellyfin | `jellyfin/jellyfin:latest` | 8096 | Docker |
-| Sonarr | `lscr.io/linuxserver/sonarr:latest` | 8989 | Docker |
-| Bazarr | `lscr.io/linuxserver/bazarr:latest` | 6767 | Docker |
-| Minecraft | `eclipse-temurin:17-jre` | 25565 | Docker Compose |
-
-Jellyfin, Sonarr, and Bazarr use Docker's default bridge network.
-Minecraft is managed separately through Docker Compose and uses its own Compose-created network.
-
-## Host Setup
-
-The server is a self-built system running Ubuntu Server with the
-following hardware:
-
-| Component | Specification |
-|---|---|
-| CPU | Intel Core i5-13600K |
-| RAM | 64 GB DDR4 |
-| GPU | NVIDIA GTX 1650 Ti |
-| Storage | 2 × 6 TB-class HDD |
-| Operating system | Ubuntu Server |
-
-Persistent storage is provided by two RAID 1 arrays. See
-[`storage.md`](storage.md) for the complete storage architecture.
-
-## Storage Preparation
-
-The server's storage is configured before deploying the containers.
-
-Two RAID 1 arrays provide redundant storage:
-
-- `/dev/md0` — 64 GiB ext4 filesystem mounted at `/`
-- `/dev/md1` — 5.33 TiB ext4 filesystem mounted at `/srv`
-
-The media directory is located at:
+Each service has an independent Compose project under `/opt/stacks/`:
 
 ```text
-/srv/shared/media
+/opt/stacks/
+├── media/
+│   ├── jellyfin/
+│   ├── sonarr/
+│   └── bazarr/
+├── gaming/
+│   └── minecraft/
+├── productivity/
+│   └── foundry/
+└── photos/
+    └── immich/
 ```
 
-Jellyfin, Sonarr, and Bazarr access the media directory through Docker
-bind mounts. Application configuration is stored separately under
-`/home/serelor/`.
+Each directory contains a `compose.yaml` and, where needed, a host-local `.env` file. Persistent application data is stored separately from the Compose project.
 
-See [`storage.md`](storage.md) for the complete storage architecture.
+## Repository and host separation
 
-## Service Deployment
+The Git repository contains sanitized Compose definitions, examples, scripts, and documentation. It must not contain:
 
-### Jellyfin
+- Real passwords, API keys, admin keys, tokens, or private certificates
+- Host-local `.env` files
+- Runtime application databases or configuration directories
+- Media, uploads, backups, or logs
+- Private hostnames, usernames, disk identifiers, or other unnecessary infrastructure identifiers
 
-Jellyfin is deployed as a Docker container using the official
-`jellyfin/jellyfin:latest` image.
+Use `.env.example` to document required variable names. Values must be placeholders, not working credentials.
 
-The container exposes port `8096` for the Jellyfin web interface and uses Docker's default bridge network.
+## Compose validation
 
-Persistent data is stored on the host using bind mounts:
-
-| Host path | Container path | Purpose |
-|---|---|---|
-| `/home/serelor/jellyfin/config` | `/config` | Application configuration |
-| `/home/serelor/jellyfin/cache` | `/cache` | Application cache |
-| `/srv/shared/media` | `/media` | Shared media library |
-
-The container is configured with a restart policy of `unless-stopped`,
-allowing Docker to automatically restart the service after a container
-or host restart.
-
-### Sonarr
-
-Sonarr is deployed as a Docker container using the
-`lscr.io/linuxserver/sonarr:latest` image.
-
-The container exposes port `8989` and uses Docker's default bridge network.
-
-Persistent data is stored using the following bind mounts:
-
-| Host path | Container path | Purpose |
-|---|---|---|
-| `/home/serelor/sonarr/config` | `/config` | Application configuration |
-| `/srv/shared/media` | `/media` | Shared media library |
-
-The container uses a restart policy of `unless-stopped`.
-
-### Bazarr
-
-Bazarr is deployed as a Docker container using the `lscr.io/linuxserver/bazarr:latest` image.
-
-The container exposes port `6767` and uses Docker's default bridge network.
-
-Persistent data is stored using the following bind mounts:
-
-| Host path | Container path | Purpose |
-|---|---|---|
-| `/home/serelor/bazarr/config` | `/config` | Application configuration |
-| `/srv/shared/media` | `/media` | Shared media library |
-
-The container uses a restart policy of `unless-stopped`.
-
-### Minecraft
-
-Minecraft is managed using Docker Compose from
-`compose/minecraft/compose.yaml`.
-
-The service uses the `eclipse-temurin:17-jre` image and mounts the Minecraft server directory into the container:
-
-| Host path | Container path | Purpose |
-|---|---|---|
-| `/home/serelor/minecraft-serv` | `/data` | Minecraft server data |
-
-The server listens on TCP port `25565` and runs on its own Compose-managed Docker network.
-
-The container is configured with several security restrictions:
-
-- Runs as UID/GID `1000:1000` rather than root.
-- Drops all Linux capabilities.
-- Enables `no-new-privileges`.
-- Limits container memory to 10 GiB.
-- Provides `/tmp` as a temporary `tmpfs` filesystem.
-
-The container uses a restart policy of `unless-stopped`.
-
-The Compose configuration is maintained in
-[`../compose/minecraft/compose.yaml`](../compose/minecraft/compose.yaml).
-
-## Verification
-
-After deployment, the services can be verified using Docker's container status and logs.
-
-To view the running containers:
+Run commands from the service's stack directory:
 
 ```bash
-docker ps
-```
-
-The expected services are:
-
-| Container | Expected state | Port |
-|---|---|---:|
-| `jellyfin` | Running | 8096 |
-| `sonarr` | Running | 8989 |
-| `bazarr` | Running | 6767 |
-| `minecraft` | Running | 25565 |
-
-Minecraft can be inspected separately through Docker Compose:
-
-```bash
-cd compose/minecraft
+cd /opt/stacks/<category>/<service>
+docker compose config -q
 docker compose ps
 ```
 
-Container logs can be inspected with:
+The quiet config check validates the Compose model without printing interpolated secrets. A successful validation does not prove that bind mounts, permissions, networks, or application settings are correct. Those must be reviewed separately.
+
+Before applying a change:
+
+1. Inspect the current container and Compose project metadata.
+2. Record current image, ports, networks, mounts, restart policy, user, devices, and resource limits.
+3. Confirm that all persistent source paths exist and are backed up or otherwise recoverable.
+4. Review the proposed Compose diff.
+5. Validate the Compose model.
+6. Apply the change to one service at a time.
+7. Verify container health, logs, application access, and persistent data.
+8. Retain the previous Compose file and rollback procedure until validation is complete.
+
+## Updating services
+
+Use explicit image versions for services where reproducibility matters. Avoid silently adopting a new major version through an unrestricted `:latest` tag.
+
+A typical update workflow is:
 
 ```bash
-docker logs <container>
-```
-
-The host's storage and RAID status can also be verified:
-
-```bash
-df -hT
-cat /proc/mdstat
-```
-
-A healthy RAID 1 array should show both member devices as active and
-synchronized.
-
-## Maintenance
-
-Routine administration is performed using Docker and standard Linux system utilities.
-
-Container status can be checked with:
-
-```bash
-docker ps
-```
-
-Container logs can be viewed with:
-
-```bash
-docker logs <container>
-```
-
-Minecraft is managed through Docker Compose:
-
-```bash
-cd compose/minecraft
+docker compose pull
+docker compose up -d
 docker compose ps
-docker compose logs
-docker compose restart
+docker compose logs --tail=100
 ```
 
-Filesystem utilization can be monitored with:
+The exact update procedure may differ for services with database migrations or other stateful upgrade requirements. Consult the service-specific documentation first.
 
-```bash
-df -hT
-```
+Do not use `docker compose down -v` as a routine update or troubleshooting step. It can remove named volumes and destroy persistent state.
 
-RAID health can be checked with:
+## Migration rules
 
-```bash
-cat /proc/mdstat
-```
+Compose-file relocation and persistent-data relocation are separate operations. Moving a Compose file must not implicitly change its bind mounts, named volumes, container names, networks, ports, or resource limits.
 
-The service configuration and deployment documentation are maintained
-in this repository so that changes to the infrastructure can be
-documented alongside the project.
+For existing services:
 
+- Preserve current data paths during initial Compose migration.
+- Preserve existing Docker volumes explicitly when they contain required state.
+- Preserve required network membership.
+- Compare the desired Compose model with the live container configuration before recreation.
+- Use a service-specific rollback plan.
+- Do not remove old containers, volumes, or data until the new deployment is verified and the rollback window is accepted.
+
+## Access and ingress
+
+Only publish ports required by the service. Bind to loopback when access is intended to come through a local reverse proxy or another explicitly configured private ingress path.
+
+Immich must remain tailnet-only. Do not configure public port forwarding, public reverse-proxy exposure, or Tailscale Funnel for it.

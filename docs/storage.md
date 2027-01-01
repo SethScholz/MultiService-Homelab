@@ -1,95 +1,61 @@
-## Storage
+# Storage and Backup Posture
 
-The server uses two 6 TB-class HDDs partitioned identically. Each disk contains an EFI partition and two RAID member partitions.
+## Storage model
 
-The operating system uses a 64 GiB RAID 1 array mounted at `/`. A second RAID 1 array provides 
-approximately 5.33 TiB of usable storage and is mounted at `/srv`.
+The host uses mirrored hard disks with Linux software RAID 1 and ext4 filesystems. The data filesystem provides persistent storage for shared media and application data.
 
-The `/srv` filesystem contains the shared media storage used by Jellyfin, Sonarr, and Bazarr.
+The repository intentionally omits physical disk serials, partition identifiers, exact array sizes, detailed media inventories, and host-specific utilization figures. Those operational details belong in private host documentation, not a public repository.
 
-## Physical Storage
+## Logical directory responsibilities
 
-Each disk contains three partitions:
+| Path | Intended contents |
+|---|---|
+| `/srv/shared/` | Media libraries and service-owned shared data |
+| `/srv/appdata/` | Target location for application configuration and databases |
+| `/srv/backups/` | Reserved for backup staging or destinations |
 
-| Partition | Size | Purpose |
-|---|---:|---|
-| `sda1` / `sdb1` | ~1 GB | EFI System Partition |
-| `sda2` / `sdb2` | 64 GB | RAID 1 member for `/` |
-| `sda3` / `sdb3` | ~5.4 TB | RAID 1 member for `/srv` |
+Existing application data is not automatically moved to these target paths. Any consolidation requires a separate migration with ownership checks, service shutdown requirements, verification, and rollback.
 
-The two disks are approximately 5.5 TB in capacity each.
+## RAID is not backup
 
-## RAID Configuration
+RAID 1 mirrors writes across two disks. It can maintain availability after a single member-disk failure, but it also mirrors unwanted changes and deletions.
 
-Two independent RAID 1 arrays are used:
+RAID does not protect against:
 
-| Array | RAID level | Usable capacity | Filesystem | Mount point |
-|---|---|---:|---|---|
-| `/dev/md0` | RAID 1 | 64 GiB | ext4 | `/` |
-| `/dev/md1` | RAID 1 | 5.33 TiB | ext4 | `/srv` |
+- Accidental deletion or overwrite
+- Application bugs or filesystem corruption
+- Malware or ransomware
+- Host compromise
+- Theft, fire, or other loss affecting the host
+- Multiple disk failures or array-level failure
 
-Both arrays currently report a `clean` state with two active and synchronized devices.
+There is currently no independent local backup device. The media library therefore does not have a complete independent backup. This is an acknowledged risk, not a completed backup design.
 
-### Root Array
+## Database and configuration recovery
 
-`/dev/md0` consists of:
+Database exports and copies of deployment configuration are useful recovery aids. They do not replace a backup of the files referenced by the database.
 
-```text
-/dev/sda2 ──┐
-            ├── RAID 1 ── /dev/md0 ── ext4 ── /
-/dev/sdb2 ──┘
-```
+For Immich, the PostgreSQL database contains metadata and references to uploaded assets. A database dump without the corresponding upload files is not a complete backup. Conversely, a copy of upload files without the database does not preserve the full application state.
 
-### Data Array
+Until independent storage is available:
 
-`/dev/md1` consists of:
+- Retain original photos and videos on their source devices where practical.
+- Configure client uploads as one-way backup operations, not deletion synchronization.
+- Keep host-local credentials out of Git.
+- Document database-export procedures and test that exports can be read.
+- Do not describe database exports as a complete Immich backup.
+- Make the lack of an independent media copy visible in risk documentation.
 
-```text
-/dev/sda3 ──┐
-            ├── RAID 1 ── /dev/md1 ── ext4 ── /srv
-/dev/sdb3 ──┘
-```
+## Immich storage considerations
 
-## Filesystem Utilization
+Immich is planned to use managed uploads for new photo and video backups. Its upload directory and PostgreSQL database must reside on local host storage, not a network share.
 
-Current filesystem utilization:
+The host currently uses HDD-backed storage. The Immich deployment must account for this using the application's supported HDD database-storage setting and realistic expectations for database and thumbnail performance.
 
-| Mount point | Size | Used | Available | Utilization |
-|---|---:|---:|---:|---:|
-| `/` | 63 GB | 28 GB | 33 GB | 46% |
-| `/srv` | 5.3 TB | 3.3 TB | 1.9 TB | 65% |
-| `/boot/efi` | 1.1 GB | 6.4 MB | 1.1 GB | 1% |
+The available filesystem capacity must be checked again immediately before deployment. Existing free-space measurements are snapshots, not reservations for Immich.
 
-The `/srv` filesystem is the primary data filesystem and currently uses approximately 65% of its available capacity.
+## Future backup design
 
-## Media Storage
+A future backup design should provide an independent copy of irreplaceable data, ideally with an offsite component and periodic restore testing. The current infrastructure does not yet meet that standard.
 
-The shared media library is stored under `/srv/shared/media` and is accessed by Jellyfin, Sonarr, and Bazarr through Docker bind mounts.
-
-| Directory | Approximate size |
-|---|---:|
-| `anime` | 1001 GB |
-| `books` | 473 MB |
-| `movies` | 428 GB |
-| `tv` | 1.8 TB |
-
-## Persistent Application Data
-
-Application configuration and service data are stored outside the containers using Docker bind mounts.
-
-| Application | Host path | Purpose |
-|---|---|---|
-| Jellyfin | `/home/serelor/jellyfin/config` | Configuration |
-| Jellyfin | `/home/serelor/jellyfin/cache` | Cache |
-| Sonarr | `/home/serelor/sonarr/config` | Configuration |
-| Bazarr | `/home/serelor/bazarr/config` | Configuration |
-| Minecraft | `/home/serelor/minecraft-serv` | Server data |
-
-Using bind mounts allows containers to be recreated without removing
-their persistent application data.
-
-## RAID Considerations
-
-RAID 1 maintains a mirrored copy of data on both member disks. The current configuration provides redundancy against failure of a single member disk in either RAID array.
-
-RAID is not a substitute for backups. It does not protect against accidental deletion, filesystem corruption, malware, or simultaneous failure of both disks.
+Any future backup destination must be evaluated for usable capacity, connectivity, failure independence, cost, retention, encryption, and restore time before being treated as protection.
