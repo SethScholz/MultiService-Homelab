@@ -1,0 +1,16 @@
+name: jellyfin
+services:
+  jellyfin:
+    image: jellyfin/jellyfin:latest
+    container_name: jellyfin
+    user: "0:0"
+    network_mode: bridge
+    ports:
+      - "8096:8096/tcp"
+    volumes:
+      - "${JELLYFIN_CONFIG_PATH:?Set JELLYFIN_CONFIG_PATH}:/config"
+      - "${JELLYFIN_CACHE_PATH:?Set JELLYFIN_CACHE_PATH}:/cache"
+      - "${MEDIA_LIBRARY_PATH:?Set MEDIA_LIBRARY_PATH}:/media"
+    devices:
+      - /dev/dri:/dev/dri
+    restart: unless-stopped

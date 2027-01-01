@@ -2,72 +2,62 @@
 
 A documented, containerized homelab built around a Linux server, Docker Compose, redundant storage, and private remote access.
 
-This repository is the source of truth for **sanitized deployment definitions, architecture decisions, operational procedures, and service documentation**. It does not contain runtime application data, credentials, private host details, or backups.
-
-## Project goals
-
-- Deploy each service as an independently managed Docker Compose project.
-- Keep deployment definitions separate from persistent application data.
-- Make changes reviewable, reproducible, and recoverable.
-- Limit service exposure to the network access each service actually requires.
-- Document storage, security, maintenance, and recovery limitations honestly.
+This repository contains sanitized deployment definitions, architecture decisions, operational procedures, and service documentation. It does not contain runtime application data, credentials, private host details, or backups.
 
 ## Services
 
-| Service | Role | Status |
+| Service | Role | Deployment status |
 |---|---|---|
-| Jellyfin | Media streaming | Running |
-| Sonarr | Media library management | Running |
-| Bazarr | Subtitle management | Running |
-| Minecraft | Game server | Running |
-| Foundry VTT | Virtual tabletop | Running |
+| Jellyfin | Media streaming | Deployed and verified |
+| Sonarr | Media library management | Deployed and verified |
+| Bazarr | Subtitle management | Deployed and verified |
+| Minecraft | Modded game server, Forge 1.20.1 | Deployed and verified |
+| Foundry VTT | Virtual tabletop | Deployed and verified |
 | Immich | Photo and video management | Planned |
 
-Service deployment definitions are being standardized under the `compose/` directory. The live server migration is staged separately and will preserve existing application data.
+The five existing services have been standardized as independent Docker Compose projects under `/opt/stacks/`. Immich is intentionally deferred until the independent backup strategy and deployment prerequisites are established.
 
-## Target host layout
-
-```text
-/opt/stacks/                 # Compose projects and deployment configuration
-/srv/appdata/                # Target location for persistent application state
-/srv/shared/                 # Shared service data and media
-/srv/backups/                # Reserved for backup staging or destinations
-```
-
-The target layout does not imply that existing application data is moved automatically. Compose-file relocation and data migration are separate operations.
-
-## Target Compose organization
+## Repository organization
 
 ```text
 compose/
-├── media/
-│   ├── jellyfin/
-│   ├── sonarr/
-│   └── bazarr/
-├── gaming/
-│   └── minecraft/
-├── productivity/
-│   └── foundry/
-└── photos/
-    └── immich/
+├── media/{jellyfin,sonarr,bazarr}/
+├── gaming/minecraft/
+├── productivity/foundry/
+└── photos/immich/             # Planned
+docs/
+scripts/
 ```
 
-Each service directory will contain its own `compose.yaml`. Environment files containing secrets remain on the host and are excluded from version control. Tracked `.env.example` files may document required variable names with placeholder values.
+Each service has an independent Compose project. Host-local `.env` files contain real paths and credentials and must never be committed.
+
+## Host directory responsibilities
+
+```text
+/opt/stacks/                 # Compose projects and deployment configuration
+/srv/appdata/                # Persistent configuration for services using appdata
+/srv/shared/                 # Shared media and service-owned data, including Foundry
+/srv/backups/                # Backup staging and local backup data
+```
+
+Foundry is an intentional exception to the appdata convention: its configuration, application data, logs, and application backups remain under its existing `/srv/shared/foundry/` bind mounts. Its existing Docker cache volume is explicitly reused by Compose.
+
+The target layout does not imply that application data is moved automatically. Compose-file relocation and data migration are separate operations.
+
+## Migration and operational principles
+
+- Manage each service as an independent Compose project.
+- Preserve existing bind mounts, named volumes, ports, container names, and runtime settings during deployment changes.
+- Preserve the shared external `media` network used by Sonarr and Bazarr.
+- Preserve Jellyfin's Intel graphics device mapping.
+- Preserve Foundry's existing Docker-managed cache volume explicitly.
+- Keep Immich tailnet-only when it is eventually deployed.
+- Validate Compose changes and compare them with the live configuration before recreating containers.
+- Retain migration backups until application-level verification and explicit acceptance are complete.
 
 ## Storage and backup posture
 
-The host uses mirrored storage for availability in the event of a single member-disk failure. **RAID is not a backup.** It does not protect against accidental deletion, corruption, malware, or loss affecting the array.
-
-There is currently no independent local backup device, and a complete independent backup of the media library is not available. Database exports and configuration copies are useful recovery aids, but they do not constitute a backup of the media itself. This limitation is documented as an accepted risk.
-
-## Network and security principles
-
-- Expose only the ports required by each service.
-- Prefer private tailnet access for administrative and personal services.
-- Immich is intended to be accessible through Tailscale only, with no public ingress.
-- Keep credentials and host-specific configuration out of Git.
-- Use least privilege, explicit persistence, and container hardening where compatible with each workload.
-- Validate Compose changes before applying them to a running service.
+The host uses mirrored storage for availability in the event of a single member-disk failure. **RAID is not a backup.** An independent backup destination and restore procedure have not yet been established and verified for the full data set. This is the next infrastructure priority before Immich deployment.
 
 ## Documentation
 
@@ -76,22 +66,4 @@ There is currently no independent local backup device, and a complete independen
 - [Storage and backup posture](docs/storage.md)
 - [Architecture decisions](docs/decisions/architecture-decisions.md)
 
-## Operational safety
-
-Before applying a Compose change:
-
-```bash
-docker compose config -q
-docker compose ps
-```
-
-Review the effective configuration and persistent mounts before recreating a service. Never use `docker compose down -v` as a routine update command. Volume removal and data migration require an explicit, separately reviewed procedure.
-
-## Technologies
-
-- Linux / Ubuntu Server
-- Docker Engine and Docker Compose
-- Bash
-- Git and GitHub
-- Linux software RAID and ext4
-- Jellyfin, Sonarr, Bazarr, Minecraft, Foundry VTT, and Immich
+Never use `docker compose down -v` as a routine update command. Volume removal and data migration require an explicit, separately reviewed procedure.

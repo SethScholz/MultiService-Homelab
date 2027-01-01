@@ -1,0 +1,19 @@
+name: bazarr
+services:
+  bazarr:
+    image: lscr.io/linuxserver/bazarr:latest
+    container_name: bazarr
+    environment:
+      TZ: Etc/UTC
+    ports:
+      - "6767:6767/tcp"
+    volumes:
+      - "${BAZARR_CONFIG_PATH:?Set BAZARR_CONFIG_PATH}:/config"
+      - "${MEDIA_LIBRARY_PATH:?Set MEDIA_LIBRARY_PATH}:/media"
+    restart: unless-stopped
+    networks:
+      - media
+networks:
+  media:
+    external: true
+    name: media

@@ -8,13 +8,13 @@ The repository intentionally omits physical disk serials, partition identifiers,
 
 ## Logical directory responsibilities
 
-| Path | Intended contents |
+| Path | Contents |
 |---|---|
 | `/srv/shared/` | Media libraries and service-owned shared data |
-| `/srv/appdata/` | Target location for application configuration and databases |
-| `/srv/backups/` | Reserved for backup staging or destinations |
+| `/srv/appdata/` | Persistent application configuration for services assigned to appdata |
+| `/srv/backups/` | Backup staging and local backup data |
 
-Existing application data is not automatically moved to these target paths. Any consolidation requires a separate migration with ownership checks, service shutdown requirements, verification, and rollback.
+Foundry is an exception to the appdata convention. Its configuration, application data, logs, and application backups remain under `/srv/shared/foundry/`. Its container cache remains in an existing Docker-managed volume.
 
 ## RAID is not backup
 
@@ -29,7 +29,7 @@ RAID does not protect against:
 - Theft, fire, or other loss affecting the host
 - Multiple disk failures or array-level failure
 
-There is currently no independent local backup device. The media library therefore does not have a complete independent backup. This is an acknowledged risk, not a completed backup design.
+An independent backup destination and tested restore procedure have not yet been established for the full data set. A backup directory on the same RAID array is not an independent copy. This is an acknowledged risk, not a completed backup design.
 
 ## Database and configuration recovery
 
@@ -37,7 +37,7 @@ Database exports and copies of deployment configuration are useful recovery aids
 
 For Immich, the PostgreSQL database contains metadata and references to uploaded assets. A database dump without the corresponding upload files is not a complete backup. Conversely, a copy of upload files without the database does not preserve the full application state.
 
-Until independent storage is available:
+Until independent storage is configured and verified:
 
 - Retain original photos and videos on their source devices where practical.
 - Configure client uploads as one-way backup operations, not deletion synchronization.
@@ -56,6 +56,6 @@ The available filesystem capacity must be checked again immediately before deplo
 
 ## Future backup design
 
-A future backup design should provide an independent copy of irreplaceable data, ideally with an offsite component and periodic restore testing. The current infrastructure does not yet meet that standard.
+Before deploying Immich, establish an independent backup target with enough usable capacity for the selected data set. Evaluate connectivity, failure independence, cost, retention, encryption, recovery time, and restore testing.
 
-Any future backup destination must be evaluated for usable capacity, connectivity, failure independence, cost, retention, encryption, and restore time before being treated as protection.
+A future design should provide an independent copy of irreplaceable data, ideally with an offsite component. Do not treat a purchased but unconfigured drive, RAID mirror, or database export as a completed backup solution.

@@ -1,5 +1,4 @@
 name: minecraft-serv
-
 services:
   minecraft:
     image: eclipse-temurin:17-jre
@@ -10,11 +9,11 @@ services:
     ports:
       - "25565:25565/tcp"
     volumes:
-      - "${MINECRAFT_DATA_PATH:?Set MINECRAFT_DATA_PATH in the local environment}:/data"
+      - "${MINECRAFT_DATA_PATH:?Set MINECRAFT_DATA_PATH}:/data"
     restart: unless-stopped
     stdin_open: true
     tty: true
-    mem_limit: 10g
+    mem_limit: 16g
     security_opt:
       - no-new-privileges:true
     cap_drop:
