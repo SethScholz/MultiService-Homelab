@@ -2,15 +2,7 @@
 
 A documented, containerized homelab built around a Linux server, Docker Compose, redundant storage, and private remote access.
 
-This repository is the source of truth for **sanitized deployment definitions, architecture decisions, operational procedures, and service documentation**. It does not contain runtime application data, credentials, private host details, or backups.
-
-## Project goals
-
-- Deploy each service as an independently managed Docker Compose project.
-- Keep deployment definitions separate from persistent application data.
-- Make changes reviewable, reproducible, and recoverable.
-- Limit service exposure to the network access each service actually requires.
-- Document storage, security, maintenance, and recovery limitations honestly.
+This repository contains sanitized deployment definitions, architecture decisions, operational procedures, and service documentation. It does not contain runtime application data, credentials, private host details, or backups.
 
 ## Services
 
@@ -19,11 +11,23 @@ This repository is the source of truth for **sanitized deployment definitions, a
 | Jellyfin | Media streaming | Running |
 | Sonarr | Media library management | Running |
 | Bazarr | Subtitle management | Running |
-| Minecraft | Game server | Running |
+| Minecraft | Modded game server, Forge 1.20.1 | Running |
 | Foundry VTT | Virtual tabletop | Running |
 | Immich | Photo and video management | Planned |
 
-Service deployment definitions are being standardized under the `compose/` directory. The live server migration is staged separately and will preserve existing application data.
+## Repository organization
+
+```text
+compose/
+├── media/{jellyfin,sonarr,bazarr}/
+├── gaming/minecraft/
+├── productivity/foundry/
+└── photos/immich/             # Planned
+docs/
+scripts/
+```
+
+Each service has an independent Compose project. Host-local `.env` files contain real paths and credentials and must never be committed.
 
 ## Target host layout
 
@@ -36,38 +40,18 @@ Service deployment definitions are being standardized under the `compose/` direc
 
 The target layout does not imply that existing application data is moved automatically. Compose-file relocation and data migration are separate operations.
 
-## Target Compose organization
+## Migration principles
 
-```text
-compose/
-├── media/
-│   ├── jellyfin/
-│   ├── sonarr/
-│   └── bazarr/
-├── gaming/
-│   └── minecraft/
-├── productivity/
-│   └── foundry/
-└── photos/
-    └── immich/
-```
-
-Each service directory will contain its own `compose.yaml`. Environment files containing secrets remain on the host and are excluded from version control. Tracked `.env.example` files may document required variable names with placeholder values.
+- Preserve existing bind mounts, named volumes, ports, container names, and runtime settings.
+- Preserve the shared external `media` network used by Sonarr and Bazarr.
+- Preserve Jellyfin's Intel graphics device mapping.
+- Preserve Foundry's existing Docker-managed cache volume explicitly.
+- Keep Immich tailnet-only when it is eventually deployed.
+- Validate and compare Compose changes with live configuration before recreating containers.
 
 ## Storage and backup posture
 
-The host uses mirrored storage for availability in the event of a single member-disk failure. **RAID is not a backup.** It does not protect against accidental deletion, corruption, malware, or loss affecting the array.
-
-There is currently no independent local backup device, and a complete independent backup of the media library is not available. Database exports and configuration copies are useful recovery aids, but they do not constitute a backup of the media itself. This limitation is documented as an accepted risk.
-
-## Network and security principles
-
-- Expose only the ports required by each service.
-- Prefer private tailnet access for administrative and personal services.
-- Immich is intended to be accessible through Tailscale only, with no public ingress.
-- Keep credentials and host-specific configuration out of Git.
-- Use least privilege, explicit persistence, and container hardening where compatible with each workload.
-- Validate Compose changes before applying them to a running service.
+The host uses mirrored storage for availability in the event of a single member-disk failure. **RAID is not a backup.** There is currently no independent local backup device and no complete independent backup of the media library. This limitation is an accepted risk.
 
 ## Documentation
 
@@ -76,22 +60,4 @@ There is currently no independent local backup device, and a complete independen
 - [Storage and backup posture](docs/storage.md)
 - [Architecture decisions](docs/decisions/architecture-decisions.md)
 
-## Operational safety
-
-Before applying a Compose change:
-
-```bash
-docker compose config -q
-docker compose ps
-```
-
-Review the effective configuration and persistent mounts before recreating a service. Never use `docker compose down -v` as a routine update command. Volume removal and data migration require an explicit, separately reviewed procedure.
-
-## Technologies
-
-- Linux / Ubuntu Server
-- Docker Engine and Docker Compose
-- Bash
-- Git and GitHub
-- Linux software RAID and ext4
-- Jellyfin, Sonarr, Bazarr, Minecraft, Foundry VTT, and Immich
+Never use `docker compose down -v` as a routine update command. Volume removal and data migration require an explicit, separately reviewed procedure.

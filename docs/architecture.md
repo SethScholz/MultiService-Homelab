@@ -2,88 +2,66 @@
 
 ## Overview
 
-The homelab is a single-host Linux environment running containerized media, gaming, productivity, and personal photo-management services. Docker provides workload isolation, while Docker Compose is the intended deployment interface for every service.
-
-The repository describes the desired architecture and sanitized deployment patterns. The live host is being migrated incrementally, so a target-state diagram must not be mistaken for proof that every service has already been moved.
+The homelab is a single-host Linux environment running containerized media, gaming, productivity, and personal photo-management services. Docker Compose is the intended deployment interface for every service. The live host is being migrated incrementally, so the target organization is not proof that every service has already moved.
 
 ## Workload inventory
 
-| Workload | Purpose | Current state |
+| Workload | Purpose | State |
 |---|---|---|
 | Jellyfin | Media streaming | Running |
 | Sonarr | Media library management | Running |
 | Bazarr | Subtitle management | Running |
-| Minecraft | Game server | Running |
+| Minecraft | Modded server, Forge 1.20.1 | Running |
 | Foundry VTT | Virtual tabletop | Running |
 | Immich | Photo and video management | Planned |
-
-## Host and container model
-
-The host runs Docker Engine with the Compose plugin. Each service is intended to have an independent Compose project under `/opt/stacks/`.
-
-The Compose project defines the container image, runtime settings, networks, ports, and persistent mounts. Application state is stored outside the container's writable layer.
 
 ## Directory responsibilities
 
 | Path | Responsibility |
 |---|---|
 | `/opt/stacks/` | Compose files and deployment configuration |
-| `/srv/appdata/` | Target location for persistent application configuration and databases |
+| `/srv/appdata/` | Target location for application configuration and databases |
 | `/srv/shared/` | Shared media and service data |
-| `/srv/backups/` | Reserved for backup staging or backup destinations |
+| `/srv/backups/` | Reserved for backup staging or destinations |
 
-Existing services currently use a mixture of host paths and Docker-managed volumes. Those paths will remain unchanged during the initial Compose standardization. Consolidating application data under a common directory is a separate migration that requires service-specific validation and rollback.
+Existing bind mounts and Docker volumes remain unchanged during initial Compose standardization. Data consolidation is a separate migration.
 
-## Compose project organization
-
-The target repository and host organization is:
+## Compose organization
 
 ```text
 compose/
-├── media/
-│   ├── jellyfin/
-│   ├── sonarr/
-│   └── bazarr/
-├── gaming/
-│   └── minecraft/
-├── productivity/
-│   └── foundry/
-└── photos/
-    └── immich/
+├── media/{jellyfin,sonarr,bazarr}/
+├── gaming/minecraft/
+├── productivity/foundry/
+└── photos/immich/  # Planned
 ```
 
-The categories are organizational only. Services may use dedicated Docker networks where communication is required. Network membership and port publishing must be explicit in each service definition.
+## Service-specific runtime requirements
+
+### Jellyfin
+
+Jellyfin runs as UID/GID 0:0 and has the host's Intel graphics device mapped through `/dev/dri`. Device availability does not prove hardware transcoding is active.
+
+### Sonarr and Bazarr
+
+Both services are attached to Docker's existing `bridge` network and the shared external bridge network named `media`. Compose must retain both network attachments.
+
+### Minecraft
+
+The live server uses Minecraft 1.20.1, Minecraft Forge 47.4.23, and Java 17. Its current memory limit is 16 GiB. The Compose definition preserves the existing startup script and arguments.
+
+### Foundry VTT
+
+Foundry uses host bind mounts for configuration, application data, logs, and backups. An anonymous Docker volume mounted at `/data` contains the container cache and downloaded Foundry package. The Compose definition must reference that exact volume as external and must not create a replacement.
 
 ## Networking
 
-The current host has a mixture of default bridge networking, a shared media network, and Compose-created per-project networks. Migration should preserve required service-to-service communication before any network redesign is attempted.
-
-Network design principles:
-
-- Keep unrelated workloads isolated by default.
-- Put services on a shared network only when they need to communicate.
-- Publish only required host ports.
-- Bind services intended for a local reverse proxy to loopback where appropriate.
-- Keep personal services such as Immich private to the tailnet. Do not publish Immich directly to the public internet.
-
-The Immich deployment is intended to use Tailscale-only access. Its final ingress configuration will be documented and validated before deployment.
-
-## Hardware acceleration
-
-Jellyfin currently has access to the host's Intel graphics device through a device mapping. This documents device availability, not proof that hardware transcoding is active or correctly configured. Runtime verification is required before making performance claims.
-
-GPU acceleration for Immich machine learning or other workloads is optional and must be evaluated against driver, runtime, and application compatibility.
+Keep unrelated workloads isolated by default. Declare shared networks explicitly, publish only required ports, and bind reverse-proxy backends to loopback where appropriate. Immich is intended to be Tailscale-only.
 
 ## Storage and resilience
 
-The host uses mirrored disks for redundancy against a single member-disk failure. Persistent media and application data reside on host-managed filesystems and are mounted into containers.
+Mirrored disks provide redundancy against a single member-disk failure, not backup. RAID does not protect against deletion, corruption, malicious changes, or host-level loss. There is currently no independent local backup device.
 
-RAID does not protect against deletion, corruption, malicious changes, or loss affecting the entire array. There is currently no independent local backup device. The absence of an independent media backup is an accepted risk and must remain visible in operational documentation.
+## Security
 
-## Security boundaries
-
-- Secrets are stored in host-local environment files or another host-side secret mechanism, never committed to the repository.
-- Containers should use non-root identities and reduced capabilities when supported.
-- Service ports should be restricted to the intended trust boundary.
-- Immich is restricted to Tailscale access.
-- Persistent data must be mounted explicitly so container recreation does not silently discard application state.
+Keep secrets in host-local environment files, never Git. Use least privilege and reduced capabilities where supported. Mount persistent data explicitly so container recreation does not silently discard application state.

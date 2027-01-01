@@ -1,96 +1,62 @@
 # Deployment Conventions
 
-## Scope
-
-This document defines how services are organized and operated. It is not a claim that every live service has completed migration to the target layout.
-
-## Host directory convention
+## Host layout
 
 Each service has an independent Compose project under `/opt/stacks/`:
 
 ```text
 /opt/stacks/
-├── media/
-│   ├── jellyfin/
-│   ├── sonarr/
-│   └── bazarr/
-├── gaming/
-│   └── minecraft/
-├── productivity/
-│   └── foundry/
-└── photos/
-    └── immich/
+├── media/{jellyfin,sonarr,bazarr}/
+├── gaming/minecraft/
+├── productivity/foundry/
+└── photos/immich/  # Planned
 ```
 
-Each directory contains a `compose.yaml` and, where needed, a host-local `.env` file. Persistent application data is stored separately from the Compose project.
+Each directory contains a `compose.yaml` and, where needed, a host-local `.env`. Persistent data remains outside the Compose project.
 
 ## Repository and host separation
 
-The Git repository contains sanitized Compose definitions, examples, scripts, and documentation. It must not contain:
-
-- Real passwords, API keys, admin keys, tokens, or private certificates
-- Host-local `.env` files
-- Runtime application databases or configuration directories
-- Media, uploads, backups, or logs
-- Private hostnames, usernames, disk identifiers, or other unnecessary infrastructure identifiers
-
-Use `.env.example` to document required variable names. Values must be placeholders, not working credentials.
+The repository contains sanitized Compose definitions, examples, scripts, and documentation. Never commit passwords, API keys, admin keys, tokens, private certificates, populated `.env` files, runtime data, media, uploads, backups, logs, or unnecessary private host identifiers.
 
 ## Compose validation
 
-Run commands from the service's stack directory:
+From a service directory:
 
 ```bash
-cd /opt/stacks/<category>/<service>
 docker compose config -q
 docker compose ps
 ```
 
-The quiet config check validates the Compose model without printing interpolated secrets. A successful validation does not prove that bind mounts, permissions, networks, or application settings are correct. Those must be reviewed separately.
+The quiet config check validates the Compose model without printing interpolated secrets. It does not prove that mounts, permissions, networks, or application settings are correct.
 
-Before applying a change:
+## Migration prerequisites
 
-1. Inspect the current container and Compose project metadata.
-2. Record current image, ports, networks, mounts, restart policy, user, devices, and resource limits.
-3. Confirm that all persistent source paths exist and are backed up or otherwise recoverable.
-4. Review the proposed Compose diff.
-5. Validate the Compose model.
-6. Apply the change to one service at a time.
-7. Verify container health, logs, application access, and persistent data.
-8. Retain the previous Compose file and rollback procedure until validation is complete.
+1. Capture current container inspection and Compose metadata.
+2. Record image, ports, networks, mounts, restart policy, user, devices, and resource limits.
+3. Back up the current Compose and host-local environment files.
+4. Confirm every persistent host path exists.
+5. Confirm every external Docker network and volume exists.
+6. Populate the new host-local `.env` using existing values.
+7. Run `docker compose config -q` and inspect the rendered model locally.
+8. Compare the proposed model with the live container before recreating it.
 
-## Updating services
+Migrate one service at a time. Do not combine Compose relocation with application-data relocation.
 
-Use explicit image versions for services where reproducibility matters. Avoid silently adopting a new major version through an unrestricted `:latest` tag.
+## Existing service requirements
 
-A typical update workflow is:
+- **Jellyfin:** Preserve its config, cache, and media mounts, published port, root user setting, and `/dev/dri` mapping.
+- **Sonarr and Bazarr:** Preserve config and media mounts, published ports, and attachment to both existing Docker networks: `bridge` and `media`.
+- **Minecraft:** Preserve the server data directory, Java 17, Forge startup script, command arguments, port, 16 GiB memory limit, and container hardening. The server is Minecraft 1.20.1 with Forge 47.4.23.
+- **Foundry VTT:** Preserve all four bind mounts and reference the exact existing anonymous Docker volume as an external volume mounted at `/data`. Populate the host-local `.env` with the existing admin key, release URL, and private hostname. Never replace the external volume with a new empty volume.
 
-```bash
-docker compose pull
-docker compose up -d
-docker compose ps
-docker compose logs --tail=100
-```
+The `.env.example` files contain placeholders only. Replace them with the existing host values before validation.
 
-The exact update procedure may differ for services with database migrations or other stateful upgrade requirements. Consult the service-specific documentation first.
+## Updates and rollback
 
-Do not use `docker compose down -v` as a routine update or troubleshooting step. It can remove named volumes and destroy persistent state.
+Use service-specific update procedures, especially for stateful applications. Do not use `docker compose down -v` as a routine update or troubleshooting step.
 
-## Migration rules
+After migration, verify container state, logs, application access, network communication, and persistence. Retain the previous Compose definition and rollback procedure until verification is complete. Do not remove old containers, volumes, or data before accepting the rollback window.
 
-Compose-file relocation and persistent-data relocation are separate operations. Moving a Compose file must not implicitly change its bind mounts, named volumes, container names, networks, ports, or resource limits.
+## Access
 
-For existing services:
-
-- Preserve current data paths during initial Compose migration.
-- Preserve existing Docker volumes explicitly when they contain required state.
-- Preserve required network membership.
-- Compare the desired Compose model with the live container configuration before recreation.
-- Use a service-specific rollback plan.
-- Do not remove old containers, volumes, or data until the new deployment is verified and the rollback window is accepted.
-
-## Access and ingress
-
-Only publish ports required by the service. Bind to loopback when access is intended to come through a local reverse proxy or another explicitly configured private ingress path.
-
-Immich must remain tailnet-only. Do not configure public port forwarding, public reverse-proxy exposure, or Tailscale Funnel for it.
+Publish only required ports. Bind reverse-proxy backends to loopback where appropriate. Private services must not be exposed publicly by accident.

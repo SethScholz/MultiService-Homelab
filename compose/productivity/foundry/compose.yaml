@@ -1,0 +1,28 @@
+name: foundry
+services:
+  foundry:
+    image: ghcr.io/felddy/foundryvtt:14
+    container_name: foundry
+    restart: unless-stopped
+    env_file:
+      - .env
+    environment:
+      FOUNDRY_UPNP: "false"
+      FOUNDRY_TELEMETRY: "false"
+      CONTAINER_PRESERVE_CONFIG: "false"
+      FOUNDRY_COMPRESS_WEBSOCKET: "true"
+      FOUNDRY_PROXY_PORT: "8443"
+      FOUNDRY_PROXY_SSL: "true"
+      TZ: America/New_York
+    ports:
+      - "127.0.0.1:30000:30000/tcp"
+    volumes:
+      - foundry-cache:/data
+      - "${FOUNDRY_CONFIG_PATH:?Set FOUNDRY_CONFIG_PATH}:/data/Config"
+      - "${FOUNDRY_DATA_PATH:?Set FOUNDRY_DATA_PATH}:/data/Data"
+      - "${FOUNDRY_LOGS_PATH:?Set FOUNDRY_LOGS_PATH}:/data/Logs"
+      - "${FOUNDRY_BACKUPS_PATH:?Set FOUNDRY_BACKUPS_PATH}:/data/Backups"
+volumes:
+  foundry-cache:
+    external: true
+    name: "${FOUNDRY_CACHE_VOLUME_NAME:?Set FOUNDRY_CACHE_VOLUME_NAME to the existing Docker volume name}"
