@@ -10,12 +10,8 @@ services:
       - "${MEDIA_LIBRARY_PATH:?Set MEDIA_LIBRARY_PATH}:/media"
     restart: unless-stopped
     networks:
-      - bridge
       - media
 networks:
-  bridge:
-    external: true
-    name: bridge
   media:
     external: true
     name: media
