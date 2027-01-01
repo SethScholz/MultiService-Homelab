@@ -11,7 +11,8 @@ The repository intentionally omits physical disk serials, partition identifiers,
 | Path | Contents |
 |---|---|
 | `/srv/shared/` | Media libraries and service-owned shared data |
-| `/srv/appdata/` | Persistent application configuration for services assigned to appdata |
+| `/srv/appdata/` | Persistent application configuration, databases, and caches |
+| `/srv/immich/library/` | Immich-managed photo and video uploads |
 | `/srv/backups/` | Backup staging and local backup data |
 
 Foundry is an exception to the appdata convention. Its configuration, application data, logs, and application backups remain under `/srv/shared/foundry/`. Its container cache remains in an existing Docker-managed volume.
@@ -46,16 +47,16 @@ Until independent storage is configured and verified:
 - Do not describe database exports as a complete Immich backup.
 - Make the lack of an independent media copy visible in risk documentation.
 
-## Immich storage considerations
+## Immich storage
 
-Immich is planned to use managed uploads for new photo and video backups. Its upload directory and PostgreSQL database must reside on local host storage, not a network share.
+Immich uses managed uploads for phone photo and video backups. Its upload directory is `/srv/immich/library`; PostgreSQL data is stored at `/srv/appdata/immich/postgres`; and the server cache is stored at `/srv/appdata/immich/cache`. The machine-learning model cache is a Docker-managed named volume.
 
-The host currently uses HDD-backed storage. The Immich deployment must account for this using the application's supported HDD database-storage setting and realistic expectations for database and thumbnail performance.
+The database and upload storage reside on local HDD-backed ext4 storage, not a network share. The deployment enables Immich's `DB_STORAGE_TYPE=HDD` setting.
 
-The available filesystem capacity must be checked again immediately before deployment. Existing free-space measurements are snapshots, not reservations for Immich.
+The initial mobile backup has started and remote connectivity has been verified, but completion and full upload validation are still in progress. Original source files should remain on the phone until the upload has been checked. Do not use free-up-space or deletion workflows while no independent backup exists.
 
 ## Future backup design
 
-Before deploying Immich, establish an independent backup target with enough usable capacity for the selected data set. Evaluate connectivity, failure independence, cost, retention, encryption, recovery time, and restore testing.
+An independent backup destination and tested restore procedure remain future work. When resources become available, size the destination for the selected data set, including Immich uploads, PostgreSQL, and service configuration. Evaluate connectivity, failure independence, cost, retention, encryption, recovery time, and restore testing.
 
-A future design should provide an independent copy of irreplaceable data, ideally with an offsite component. Do not treat a purchased but unconfigured drive, RAID mirror, or database export as a completed backup solution.
+A future design should provide an independent copy of irreplaceable data, ideally with an offsite component. Do not treat RAID, a backup directory on the same array, or a database export as a completed backup solution.

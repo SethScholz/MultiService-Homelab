@@ -2,7 +2,7 @@
 
 ## Overview
 
-The homelab is a single-host Linux environment running containerized media, gaming, productivity, and personal photo-management services. Docker Compose is the deployment interface for the five existing services. Their Compose projects have been standardized under `/opt/stacks/` and functionally verified after migration. Immich remains planned, pending backup design and deployment preparation.
+The homelab is a single-host Linux environment running containerized media, gaming, productivity, and personal photo-management services. Docker Compose is the deployment interface for the services. Their Compose projects are standardized under `/opt/stacks/`.
 
 ## Workload inventory
 
@@ -13,15 +13,16 @@ The homelab is a single-host Linux environment running containerized media, gami
 | Bazarr | Subtitle management | Deployed and verified |
 | Minecraft | Modded server, Forge 1.20.1 | Deployed and verified |
 | Foundry VTT | Virtual tabletop | Deployed and verified |
-| Immich | Photo and video management | Planned |
+| Immich | Photo and video management | Deployed; mobile backup validation in progress |
 
 ## Host directory responsibilities
 
 | Path | Responsibility |
 |---|---|
 | `/opt/stacks/` | Compose files and deployment configuration |
-| `/srv/appdata/` | Persistent application configuration for services assigned to appdata |
+| `/srv/appdata/` | Persistent application configuration, databases, and caches |
 | `/srv/shared/` | Shared media and service-owned data |
+| `/srv/immich/library/` | Immich-managed photo and video uploads |
 | `/srv/backups/` | Backup staging and backup data |
 
 Foundry retains its existing configuration, data, logs, and application-backup bind mounts under `/srv/shared/foundry/`. Its existing Docker cache volume is referenced as an external volume by its Compose project. It is not migrated into `/srv/appdata/`.
@@ -33,7 +34,7 @@ Foundry retains its existing configuration, data, logs, and application-backup b
 ├── media/{jellyfin,sonarr,bazarr}/
 ├── gaming/minecraft/
 ├── productivity/foundry/
-└── photos/immich/  # Planned
+└── photos/immich/
 ```
 
 The repository mirrors this organization under `compose/`.
@@ -56,14 +57,26 @@ The live server uses Minecraft 1.20.1, Minecraft Forge 47.4.23, and Java 17. Its
 
 Foundry uses host bind mounts for configuration, application data, logs, and application backups. An existing Docker volume mounted at `/data` contains the container cache and downloaded Foundry package. The Compose definition references that exact volume as external and must not create a replacement. The service is bound to loopback on port 30000 for access through its existing proxy path.
 
-## Networking
+### Immich
 
-Keep unrelated workloads isolated by default. Declare shared networks explicitly, publish only required ports, and bind reverse-proxy backends to loopback where appropriate. Immich is intended to be Tailscale-only.
+Immich runs as four Compose services: the Immich server, machine-learning service, Valkey, and PostgreSQL. Managed uploads are stored at `/srv/immich/library`; PostgreSQL is stored at `/srv/appdata/immich/postgres`; and the server cache is stored at `/srv/appdata/immich/cache`. Machine-learning models use a Docker-managed named volume.
+
+The database resides on local HDD-backed ext4 storage and uses `DB_STORAGE_TYPE=HDD`. The server is published on host loopback at `127.0.0.1:2283`. It is not directly published on the LAN interface.
+
+The host's Linux memory overcommit setting is configured persistently as `vm.overcommit_memory=1` for Valkey.
+
+## Networking and remote access
+
+Immich is exposed through Tailscale Funnel on HTTPS port `10000`, which proxies to `http://127.0.0.1:2283`. Funnel provides a public HTTPS endpoint, so the Immich login page is internet-reachable even though the container's host binding is loopback-only. Client devices do not need to run Tailscale to use the public Funnel endpoint.
+
+Immich's initial setup endpoints are disabled with `IMMICH_ALLOW_SETUP=false`. Immich authentication is still required. Funnel does not restrict access to members of the tailnet and should not be described as an identity-aware access gateway.
+
+Other services retain their separately configured access paths. Keep unrelated workloads isolated by default, declare shared networks explicitly, and publish only required ports.
 
 ## Storage and resilience
 
-Mirrored disks provide redundancy against a single member-disk failure, not backup. RAID does not protect against deletion, corruption, malicious changes, or host-level loss. An independent backup destination and tested restore procedure remain outstanding. The current backup posture and gaps are documented in [Storage and Backup Posture](storage.md).
+Mirrored disks provide redundancy against a single member-disk failure, not backup. RAID does not protect against deletion, corruption, malicious changes, or host-level loss. An independent backup destination and tested restore procedure remain outstanding, including for Immich's uploaded assets and database. The current backup posture and gaps are documented in [Storage and Backup Posture](storage.md).
 
 ## Security
 
-Keep secrets in host-local environment files, never Git. Use least privilege and reduced capabilities where supported. Mount persistent data explicitly so container recreation does not silently discard application state.
+Keep secrets in host-local environment files, never Git. Use least privilege and reduced capabilities where supported. Mount persistent data explicitly so container recreation does not silently discard application state. Publicly reachable services must retain application-level authentication and have account creation controlled.
