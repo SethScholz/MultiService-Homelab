@@ -1,0 +1,23 @@
+name: seerr
+services:
+  seerr:
+    image: ghcr.io/seerr-team/seerr:latest
+    container_name: seerr
+    init: true
+    user: "1000:1000"
+    environment:
+      TZ: ${TZ:-Etc/UTC}
+      PORT: 5055
+    ports:
+      - "5055:5055/tcp"
+    volumes:
+      - "${SEERR_CONFIG_PATH:?Set SEERR_CONFIG_PATH}:/app/config"
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    restart: unless-stopped
+    networks:
+      - media
+networks:
+  media:
+    external: true
+    name: media
