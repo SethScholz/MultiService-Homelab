@@ -49,7 +49,7 @@ else
 fi
 
 if docker info >/dev/null 2>&1; then
-    for container in jellyfin sonarr bazarr minecraft foundry immich_server immich_postgres immich_redis immich_machine_learning; do
+    for container in jellyfin sonarr bazarr prowlarr seerr minecraft foundry immich_server immich_postgres immich_redis immich_machine_learning; do
         check_container "$container"
     done
 else
@@ -62,6 +62,8 @@ echo "----------------------"
 check_http "Jellyfin" 8096
 check_http "Sonarr" 8989
 check_http "Bazarr" 6767
+check_http "Prowlarr" 9696
+check_http "Seerr" 5055
 check_http "Foundry VTT" 30000
 check_http "Immich" 2283 /api/server/ping
 check_tcp "Minecraft" 25565
