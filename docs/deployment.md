@@ -6,7 +6,7 @@ Each service has an independent Compose project under `/opt/stacks/`:
 
 ```text
 /opt/stacks/
-├── media/{jellyfin,sonarr,bazarr,prowlarr,seerr}/
+├── media/{jellyfin,sonarr,bazarr,prowlarr,seerr,radarr}/
 ├── gaming/minecraft/
 ├── productivity/foundry/
 └── photos/immich/
@@ -34,9 +34,10 @@ The quiet config check validates the Compose model without printing interpolated
 The services have been migrated to the standardized stack layout and verified. Preserve these live deployment assumptions during future maintenance.
 
 - **Jellyfin:** Preserve its config, cache, and media mounts, published port, root user setting, and `/dev/dri` mapping.
-- **Sonarr and Bazarr:** Preserve config and media mounts, published ports, and attachment to the external `media` network.
+- **Sonarr, Radarr, and Bazarr:** Preserve config and media mounts, published ports, and attachment to the external `media` network. Sonarr and Radarr both mount the shared library at `/media`.
 - **Prowlarr:** Use the external `media` network, publish TCP port 9696, and persist application state at the host path supplied by `PROWLARR_CONFIG_PATH`. Configure indexers and add Sonarr under Prowlarr's application settings after deployment. Use the Sonarr service name and internal port for the connection.
-- **Seerr:** Use the current Seerr image (successor to Jellyseerr), enable `init: true`, run as UID/GID 1000, and persist configuration at the host path supplied by `SEERR_CONFIG_PATH`. Seerr joins the external `media` network for Sonarr connectivity. The `host.docker.internal` host-gateway mapping allows it to reach Jellyfin, which remains on Docker's default bridge network. Ensure the config directory is writable by UID/GID 1000 before first start. Configure Jellyfin and Sonarr in the Seerr UI after deployment. Movie requests require Radarr, which is not currently part of this stack.
+- **Radarr:** Use the LinuxServer image, publish TCP port 7878, persist configuration at the host path supplied by `RADARR_CONFIG_PATH`, and mount the shared media library at `/media`. Attach it to the external `media` network. Configure its root folder, quality profile, and download client in the Radarr UI before connecting it to Seerr.
+- **Seerr:** Use the current Seerr image (successor to Jellyseerr), enable `init: true`, run as UID/GID 1000, and persist configuration at the host path supplied by `SEERR_CONFIG_PATH`. Seerr joins the external `media` network for Sonarr and Radarr connectivity. The `host.docker.internal` host-gateway mapping allows it to reach Jellyfin, which remains on Docker's default bridge network. Ensure the config directory is writable by UID/GID 1000 before first start. Configure Jellyfin, Sonarr, and Radarr in the Seerr UI after deployment.
 - **Minecraft:** Preserve the server data directory, Java 17, Forge startup script, command arguments, port, 16 GiB memory limit, and container hardening. The server is Minecraft 1.20.1 with Forge 47.4.23.
 - **Foundry VTT:** Preserve the four bind mounts under the existing Foundry data directory and reference the exact existing Docker cache volume as an external volume mounted at `/data`. Keep the port bound to `127.0.0.1`. The host-local `.env` supplies the existing admin key, time-limited release URL, hostname, bind paths, and external volume identifier. Never commit the populated `.env` or replace the external volume with a new empty volume.
 - **Immich:** Preserve the upstream service topology (server, machine learning, Valkey, and PostgreSQL), managed upload path, local PostgreSQL path, cache path, and named model-cache volume. Keep the host publication bound to `127.0.0.1:2283`, enable `DB_STORAGE_TYPE=HDD` for HDD-backed database storage, and retain `IMMICH_ALLOW_SETUP=false` after initial account creation. The public Funnel listener uses HTTPS port `10000` and proxies to the loopback server. Do not publish port 2283 directly to the LAN or internet.

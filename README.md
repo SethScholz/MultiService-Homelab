@@ -11,8 +11,8 @@ This repository contains sanitized deployment definitions, architecture decision
 | Jellyfin | Media streaming | Deployed and verified |
 | Sonarr | Media library management | Deployed and verified |
 | Bazarr | Subtitle management | Deployed and verified |
-| Prowlarr | Indexer management and synchronization | Compose definition added; deployment pending |
-| Seerr (formerly Jellyseerr) | Media request management | Compose definition added; deployment pending |
+| Prowlarr | Indexer management and synchronization | Deployed and configured |
+| Seerr (formerly Jellyseerr) | Media request management | Deployed; Jellyfin and Sonarr configured |
 | Minecraft | Modded game server, Forge 1.20.1 | Deployed and verified |
 | Foundry VTT | Virtual tabletop | Deployed and verified |
 | Immich | Photo and video management | Deployed; mobile backup validation in progress |
@@ -23,7 +23,7 @@ The services are managed as independent Docker Compose projects under `/opt/stac
 
 ```text
 compose/
-├── media/{jellyfin,sonarr,bazarr,prowlarr,seerr}/
+├── media/{jellyfin,sonarr,bazarr,prowlarr,seerr,radarr}/
 ├── gaming/minecraft/
 ├── productivity/foundry/
 └── photos/immich/
@@ -49,11 +49,11 @@ Immich stores managed uploads separately from its PostgreSQL database and cache.
 
 ## Media automation and requests
 
-Prowlarr centralizes indexer configuration and can synchronize configured indexers with Sonarr. Both Prowlarr and Seerr attach to the existing external Docker network named `media`.
+Prowlarr centralizes indexer configuration and synchronizes configured indexers with Sonarr. Prowlarr, Seerr, and Radarr attach to the existing external Docker network named `media`.
 
-Seerr is the successor to Jellyseerr. It provides the user-facing request workflow and integrates with Jellyfin and Sonarr. Its Compose definition uses the current Seerr container image and retains configuration in a host bind mount. Because Jellyfin currently uses Docker's default bridge network, Seerr reaches its published host port through the `host.docker.internal` host-gateway mapping.
+Seerr is the successor to Jellyseerr. It provides the user-facing request workflow and integrates with Jellyfin, Sonarr, and Radarr. Because Jellyfin uses Docker's default bridge network, Seerr reaches its published host port through the `host.docker.internal` host-gateway mapping. Sonarr and Radarr are reached by their container names over the external `media` network.
 
-The current stack does not include Radarr. Until Radarr is deployed and configured in Seerr, movie requests cannot be fulfilled through the request workflow; Sonarr can handle TV requests.
+Radarr manages movie requests and Sonarr manages TV requests. Both use the shared `/media` mount so their paths align with the media library and other automation services.
 
 ## Remote access
 
