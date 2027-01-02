@@ -11,8 +11,8 @@ The homelab is a single-host Linux environment running containerized media, gami
 | Jellyfin | Media streaming | Deployed and verified |
 | Sonarr | Media library management | Deployed and verified |
 | Bazarr | Subtitle management | Deployed and verified |
-| Prowlarr | Indexer management and synchronization | Compose definition added; deployment pending |
-| Seerr (formerly Jellyseerr) | Media request management | Compose definition added; deployment pending |
+| Prowlarr | Indexer management and synchronization | Deployed and configured |
+| Seerr (formerly Jellyseerr) | Media request management | Deployed; Jellyfin and Sonarr configured |
 | Minecraft | Modded server, Forge 1.20.1 | Deployed and verified |
 | Foundry VTT | Virtual tabletop | Deployed and verified |
 | Immich | Photo and video management | Deployed; mobile backup validation in progress |
@@ -33,7 +33,7 @@ Foundry retains its existing configuration, data, logs, and application-backup b
 
 ```text
 /opt/stacks/
-├── media/{jellyfin,sonarr,bazarr,prowlarr,seerr}/
+├── media/{jellyfin,sonarr,bazarr,prowlarr,seerr,radarr}/
 ├── gaming/minecraft/
 ├── productivity/foundry/
 └── photos/immich/
@@ -47,9 +47,13 @@ The repository mirrors this organization under `compose/`.
 
 Jellyfin runs as UID/GID 0:0 and has the host's Intel graphics device mapped through `/dev/dri`. Device availability does not prove hardware transcoding is active. Its Compose project uses Docker's default bridge network and publishes port 8096.
 
-### Sonarr and Bazarr
+### Sonarr, Radarr, and Bazarr
 
-Both services use the shared external Docker bridge network named `media`. Their Compose definitions intentionally do not attach them to the built-in `bridge` network.
+These services use the shared external Docker bridge network named `media`. Sonarr and Radarr both mount the shared media library at `/media`, matching the path used by the media automation stack. Their Compose definitions intentionally do not attach them to the built-in `bridge` network.
+
+### Radarr
+
+Radarr uses the LinuxServer container image, persists configuration at the host path supplied by `RADARR_CONFIG_PATH`, and publishes its web interface on TCP port 7878. It attaches to the external `media` network and mounts the shared media library at `/media`. Configure its root folder, quality profile, and download client in the Radarr UI, then add it to Seerr for movie-request fulfillment.
 
 ### Prowlarr
 
@@ -59,7 +63,7 @@ Prowlarr uses the LinuxServer container image, persists its configuration at the
 
 Seerr is the successor to Jellyseerr. It uses the current `ghcr.io/seerr-team/seerr` image, runs with its documented non-root UID/GID 1000, enables an init process, and persists configuration at the host path supplied by `SEERR_CONFIG_PATH`. Its web interface is published on TCP port 5055.
 
-Seerr attaches to the external `media` network to reach Sonarr by service name. Jellyfin remains on Docker's default bridge network, so Seerr uses the `host.docker.internal` host-gateway mapping to reach Jellyfin through the host's published port 8096. The current deployment does not include Radarr, so movie-request fulfillment is not available until Radarr is added and configured.
+Seerr attaches to the external `media` network to reach Sonarr by service name. Jellyfin remains on Docker's default bridge network, so Seerr uses the `host.docker.internal` host-gateway mapping to reach Jellyfin through the host's published port 8096. Radarr is deployed on the same external `media` network and is configured separately in Seerr for movie-request fulfillment.
 
 ### Minecraft
 
