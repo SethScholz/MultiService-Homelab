@@ -11,6 +11,8 @@ The homelab is a single-host Linux environment running containerized media, gami
 | Jellyfin | Media streaming | Deployed and verified |
 | Sonarr | Media library management | Deployed and verified |
 | Bazarr | Subtitle management | Deployed and verified |
+| Prowlarr | Indexer management and synchronization | Compose definition added; deployment pending |
+| Seerr (formerly Jellyseerr) | Media request management | Compose definition added; deployment pending |
 | Minecraft | Modded server, Forge 1.20.1 | Deployed and verified |
 | Foundry VTT | Virtual tabletop | Deployed and verified |
 | Immich | Photo and video management | Deployed; mobile backup validation in progress |
@@ -31,7 +33,7 @@ Foundry retains its existing configuration, data, logs, and application-backup b
 
 ```text
 /opt/stacks/
-├── media/{jellyfin,sonarr,bazarr}/
+├── media/{jellyfin,sonarr,bazarr,prowlarr,seerr}/
 ├── gaming/minecraft/
 ├── productivity/foundry/
 └── photos/immich/
@@ -43,11 +45,21 @@ The repository mirrors this organization under `compose/`.
 
 ### Jellyfin
 
-Jellyfin runs as UID/GID 0:0 and has the host's Intel graphics device mapped through `/dev/dri`. Device availability does not prove hardware transcoding is active.
+Jellyfin runs as UID/GID 0:0 and has the host's Intel graphics device mapped through `/dev/dri`. Device availability does not prove hardware transcoding is active. Its Compose project uses Docker's default bridge network and publishes port 8096.
 
 ### Sonarr and Bazarr
 
 Both services use the shared external Docker bridge network named `media`. Their Compose definitions intentionally do not attach them to the built-in `bridge` network.
+
+### Prowlarr
+
+Prowlarr uses the LinuxServer container image, persists its configuration at the host path supplied by `PROWLARR_CONFIG_PATH`, and publishes its web interface on TCP port 9696. It attaches to the existing external `media` network so it can reach Sonarr by its Compose service name. Indexers and application API connections are configured in the Prowlarr UI after deployment.
+
+### Seerr
+
+Seerr is the successor to Jellyseerr. It uses the current `ghcr.io/seerr-team/seerr` image, runs with its documented non-root UID/GID 1000, enables an init process, and persists configuration at the host path supplied by `SEERR_CONFIG_PATH`. Its web interface is published on TCP port 5055.
+
+Seerr attaches to the external `media` network to reach Sonarr by service name. Jellyfin remains on Docker's default bridge network, so Seerr uses the `host.docker.internal` host-gateway mapping to reach Jellyfin through the host's published port 8096. The current deployment does not include Radarr, so movie-request fulfillment is not available until Radarr is added and configured.
 
 ### Minecraft
 
@@ -71,7 +83,7 @@ Immich is exposed through Tailscale Funnel on HTTPS port `10000`, which proxies 
 
 Immich's initial setup endpoints are disabled with `IMMICH_ALLOW_SETUP=false`. Immich authentication is still required. Funnel does not restrict access to members of the tailnet and should not be described as an identity-aware access gateway.
 
-Other services retain their separately configured access paths. Keep unrelated workloads isolated by default, declare shared networks explicitly, and publish only required ports.
+Other services retain their separately configured access paths. Keep unrelated workloads isolated by default, declare shared networks explicitly, and publish only required ports. Seerr and Prowlarr are not configured for public exposure.
 
 ## Storage and resilience
 

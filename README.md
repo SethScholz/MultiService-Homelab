@@ -11,6 +11,8 @@ This repository contains sanitized deployment definitions, architecture decision
 | Jellyfin | Media streaming | Deployed and verified |
 | Sonarr | Media library management | Deployed and verified |
 | Bazarr | Subtitle management | Deployed and verified |
+| Prowlarr | Indexer management and synchronization | Compose definition added; deployment pending |
+| Seerr (formerly Jellyseerr) | Media request management | Compose definition added; deployment pending |
 | Minecraft | Modded game server, Forge 1.20.1 | Deployed and verified |
 | Foundry VTT | Virtual tabletop | Deployed and verified |
 | Immich | Photo and video management | Deployed; mobile backup validation in progress |
@@ -21,7 +23,7 @@ The services are managed as independent Docker Compose projects under `/opt/stac
 
 ```text
 compose/
-├── media/{jellyfin,sonarr,bazarr}/
+├── media/{jellyfin,sonarr,bazarr,prowlarr,seerr}/
 ├── gaming/minecraft/
 ├── productivity/foundry/
 └── photos/immich/
@@ -45,13 +47,21 @@ Foundry is an intentional exception to the appdata convention: its configuration
 
 Immich stores managed uploads separately from its PostgreSQL database and cache. Its database is on local HDD-backed ext4 storage, with Immich's HDD database setting enabled. The machine-learning model cache is a Docker-managed named volume.
 
+## Media automation and requests
+
+Prowlarr centralizes indexer configuration and can synchronize configured indexers with Sonarr. Both Prowlarr and Seerr attach to the existing external Docker network named `media`.
+
+Seerr is the successor to Jellyseerr. It provides the user-facing request workflow and integrates with Jellyfin and Sonarr. Its Compose definition uses the current Seerr container image and retains configuration in a host bind mount. Because Jellyfin currently uses Docker's default bridge network, Seerr reaches its published host port through the `host.docker.internal` host-gateway mapping.
+
+The current stack does not include Radarr. Until Radarr is deployed and configured in Seerr, movie requests cannot be fulfilled through the request workflow; Sonarr can handle TV requests.
+
 ## Remote access
 
 Immich is published through Tailscale Funnel on HTTPS port `10000`, while its Docker host port remains bound to `127.0.0.1:2283`. The phone and desktop clients can use the Funnel HTTPS endpoint without running Tailscale themselves.
 
 Funnel makes the login page publicly reachable. Immich authentication remains required, and initial setup endpoints are disabled with `IMMICH_ALLOW_SETUP=false`. The deployment currently uses one administrator account; additional accounts are not provisioned. Do not interpret Funnel as an identity-aware access control layer.
 
-Other services retain their separately configured access paths. Do not expose a service by changing its bind address or Funnel route without reviewing its authentication and exposure requirements.
+Other services retain their separately configured access paths. Do not expose a service by changing its bind address or Funnel route without reviewing its authentication and exposure requirements. Seerr and Prowlarr are not configured for public exposure by these Compose definitions.
 
 ## Migration and operational principles
 
