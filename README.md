@@ -8,16 +8,17 @@ This repository contains sanitized deployment definitions, architecture decision
 
 | Service | Role | Deployment status |
 |---|---|---|
-| Jellyfin | Media streaming | Deployed and verified |
-| Sonarr | Media library management | Deployed and verified |
-| Bazarr | Subtitle management | Deployed and verified |
-| Prowlarr | Indexer management and synchronization | Deployed and configured |
-| Seerr (formerly Jellyseerr) | Media request management | Deployed; Jellyfin and Sonarr configured |
-| Minecraft | Modded game server, Forge 1.20.1 | Deployed and verified |
+| Jellyfin | Media streaming | Deployed; NVIDIA transcoding enablement in progress |
+| Sonarr | TV library management | Deployed and configured |
+| Radarr | Movie library management | Deployed and configured |
+| Bazarr | Subtitle management | Deployed and configured |
+| Prowlarr | Indexer management and synchronization | Deployed; connected to Sonarr and Radarr |
+| Seerr | Media request management | Deployed; connected to Jellyfin, Sonarr, and Radarr |
+| Minecraft | Modded game server | Deployed; NeoForge |
 | Foundry VTT | Virtual tabletop | Deployed and verified |
-| Immich | Photo and video management | Deployed; mobile backup validation in progress |
+| Immich | Photo and video management | Deployed; mobile photo/video backups actively running |
 
-The services are managed as independent Docker Compose projects under `/opt/stacks/`. Immich is deployed with managed uploads, a local PostgreSQL database, Valkey, and machine-learning service.
+Services are independent Docker Compose projects under `/opt/stacks/`. Immich uses managed uploads, local PostgreSQL, Valkey, and a machine-learning service.
 
 ## Repository organization
 
@@ -45,39 +46,44 @@ Each service has an independent Compose project. Host-local `.env` files contain
 
 Foundry is an intentional exception to the appdata convention: its configuration, application data, logs, and application backups remain under its existing `/srv/shared/foundry/` bind mounts. Its existing Docker cache volume is explicitly reused by Compose.
 
-Immich stores managed uploads separately from its PostgreSQL database and cache. Its database is on local HDD-backed ext4 storage, with Immich's HDD database setting enabled. The machine-learning model cache is a Docker-managed named volume.
+Immich stores managed uploads separately from its PostgreSQL database and cache. Its database is on local HDD-backed ext4 storage with Immich's HDD database setting enabled. The machine-learning model cache is a Docker-managed named volume.
 
 ## Media automation and requests
 
-Prowlarr centralizes indexer configuration and synchronizes configured indexers with Sonarr. Prowlarr, Seerr, and Radarr attach to the existing external Docker network named `media`.
+Prowlarr centralizes indexer configuration and synchronizes configured indexers with both Sonarr and Radarr. Prowlarr, Seerr, and the media automation services attach to the existing external Docker network named `media`.
 
-Seerr is the successor to Jellyseerr. It provides the user-facing request workflow and integrates with Jellyfin, Sonarr, and Radarr. Because Jellyfin uses Docker's default bridge network, Seerr reaches its published host port through the `host.docker.internal` host-gateway mapping. Sonarr and Radarr are reached by their container names over the external `media` network.
+Seerr provides the user-facing request workflow and is integrated with Jellyfin, Sonarr, and Radarr. Jellyfin uses Docker's default bridge network, so Seerr reaches its published host port through the `host.docker.internal` host-gateway mapping. Sonarr and Radarr are reached by container name over the external `media` network.
 
-Radarr manages movie requests and Sonarr manages TV requests. Both use the shared `/media` mount so their paths align with the media library and other automation services.
+Radarr manages movie requests and Sonarr manages TV requests. Both use the shared `/media` mount. No download client is currently part of the deployed media stack; deployment is deferred until the VPN and download workflow are selected.
 
 ## Remote access
 
-Immich is published through Tailscale Funnel on HTTPS port `10000`, while its Docker host port remains bound to `127.0.0.1:2283`. The phone and desktop clients can use the Funnel HTTPS endpoint without running Tailscale themselves.
+Immich is published through Tailscale Funnel on HTTPS port `10000`, while its Docker host port remains bound to `127.0.0.1:2283`. Mobile devices can use the Funnel HTTPS endpoint without running Tailscale themselves.
 
-Funnel makes the login page publicly reachable. Immich authentication remains required, and initial setup endpoints are disabled with `IMMICH_ALLOW_SETUP=false`. The deployment currently uses one administrator account; additional accounts are not provisioned. Do not interpret Funnel as an identity-aware access control layer.
+Funnel makes the login page publicly reachable. Immich authentication remains required, and initial setup endpoints are disabled with `IMMICH_ALLOW_SETUP=false`. The deployment currently uses one administrator account; additional accounts are not provisioned. Funnel is not an identity-aware access control layer.
 
-Other services retain their separately configured access paths. Do not expose a service by changing its bind address or Funnel route without reviewing its authentication and exposure requirements. Seerr and Prowlarr are not configured for public exposure by these Compose definitions.
+Other services retain their separately configured access paths. Seerr and Prowlarr are not configured for public exposure by these Compose definitions.
+
+## GPU transcoding status
+
+Jellyfin currently retains its `/dev/dri` device mapping. NVIDIA driver packages have been installed on the host, but driver activation, Docker GPU passthrough, and successful NVENC/NVDEC transcoding have not yet been verified. Do not describe NVIDIA transcoding as operational or change the Compose GPU configuration until those checks pass.
 
 ## Migration and operational principles
 
 - Manage each service as an independent Compose project.
 - Preserve existing bind mounts, named volumes, ports, container names, and runtime settings during deployment changes.
-- Preserve the shared external `media` network used by Sonarr and Bazarr.
-- Preserve Jellyfin's Intel graphics device mapping.
+- Preserve the shared external `media` network used by media automation services.
+- Preserve Jellyfin's current graphics-device mapping until NVIDIA access is verified and the deployment is deliberately switched.
 - Preserve Foundry's existing Docker-managed cache volume explicitly.
 - Validate Compose changes and compare them with the live configuration before recreating containers.
 - Retain migration backups until application-level verification and explicit acceptance are complete.
+- Update the repository in the same change cycle as each live deployment change.
 
 ## Storage and backup posture
 
 The host uses mirrored storage for availability in the event of a single member-disk failure. **RAID is not a backup.** An independent backup destination and restore procedure have not yet been established and verified for the full data set, including Immich uploads and its database.
 
-The Immich mobile client has connected remotely and the initial phone upload is underway. Completion and full upload validation remain outstanding. Keep original photos and videos on the source device. Do not enable deletion or free-up-space workflows until an independent backup and restore process exists.
+The Immich mobile client is actively uploading photos and videos. This does not establish that the initial backup is complete or that every asset has been validated. Keep original photos and videos on the source device. Do not enable deletion or free-up-space workflows until an independent backup and restore process exists.
 
 ## Documentation
 

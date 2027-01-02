@@ -2,20 +2,21 @@
 
 ## Overview
 
-The homelab is a single-host Linux environment running containerized media, gaming, productivity, and personal photo-management services. Docker Compose is the deployment interface for the services. Their Compose projects are standardized under `/opt/stacks/`.
+The homelab is a single-host Linux environment running containerized media, gaming, productivity, and personal photo-management services. Docker Compose is the deployment interface. Compose projects are standardized under `/opt/stacks/`.
 
 ## Workload inventory
 
 | Workload | Purpose | State |
 |---|---|---|
-| Jellyfin | Media streaming | Deployed and verified |
-| Sonarr | Media library management | Deployed and verified |
-| Bazarr | Subtitle management | Deployed and verified |
-| Prowlarr | Indexer management and synchronization | Deployed and configured |
-| Seerr (formerly Jellyseerr) | Media request management | Deployed; Jellyfin and Sonarr configured |
-| Minecraft | Modded server, Forge 1.20.1 | Deployed and verified |
+| Jellyfin | Media streaming | Deployed; NVIDIA transcoding enablement in progress |
+| Sonarr | TV library management | Deployed and configured |
+| Radarr | Movie library management | Deployed and configured |
+| Bazarr | Subtitle management | Deployed and configured |
+| Prowlarr | Indexer management and synchronization | Deployed; connected to Sonarr and Radarr |
+| Seerr | Media request management | Deployed; connected to Jellyfin, Sonarr, and Radarr |
+| Minecraft | Modded game server | Deployed; NeoForge |
 | Foundry VTT | Virtual tabletop | Deployed and verified |
-| Immich | Photo and video management | Deployed; mobile backup validation in progress |
+| Immich | Photo and video management | Deployed; mobile photo/video backups actively running |
 
 ## Host directory responsibilities
 
@@ -27,7 +28,7 @@ The homelab is a single-host Linux environment running containerized media, gami
 | `/srv/immich/library/` | Immich-managed photo and video uploads |
 | `/srv/backups/` | Backup staging and backup data |
 
-Foundry retains its existing configuration, data, logs, and application-backup bind mounts under `/srv/shared/foundry/`. Its existing Docker cache volume is referenced as an external volume by its Compose project. It is not migrated into `/srv/appdata/`.
+Foundry retains its existing configuration, data, logs, and application-backup bind mounts under `/srv/shared/foundry/`. Its existing Docker cache volume is referenced as an external volume and is not migrated into `/srv/appdata/`.
 
 ## Compose organization
 
@@ -45,29 +46,33 @@ The repository mirrors this organization under `compose/`.
 
 ### Jellyfin
 
-Jellyfin runs as UID/GID 0:0 and has the host's Intel graphics device mapped through `/dev/dri`. Device availability does not prove hardware transcoding is active. Its Compose project uses Docker's default bridge network and publishes port 8096.
+Jellyfin runs as UID/GID 0:0, uses Docker's default bridge network, and publishes TCP port 8096. Its current Compose definition maps the host's `/dev/dri` devices into the container.
+
+NVIDIA driver packages have been installed on the host as the first step toward using the dedicated NVIDIA GPU for transcoding. Successful NVIDIA kernel-module activation, Docker GPU passthrough, and NVENC/NVDEC transcoding have not yet been verified. Keep the existing graphics-device mapping until those checks pass. Update the Compose definition and this section together when the GPU configuration is verified.
 
 ### Sonarr, Radarr, and Bazarr
 
-These services use the shared external Docker bridge network named `media`. Sonarr and Radarr both mount the shared media library at `/media`, matching the path used by the media automation stack. Their Compose definitions intentionally do not attach them to the built-in `bridge` network.
+These services use the shared external Docker bridge network named `media`. Sonarr and Radarr both mount the shared media library at `/media`. Their Compose definitions intentionally do not attach them to the built-in `bridge` network.
 
 ### Radarr
 
-Radarr uses the LinuxServer container image, persists configuration at the host path supplied by `RADARR_CONFIG_PATH`, and publishes its web interface on TCP port 7878. It attaches to the external `media` network and mounts the shared media library at `/media`. Configure its root folder, quality profile, and download client in the Radarr UI, then add it to Seerr for movie-request fulfillment.
+Radarr uses the LinuxServer container image, persists configuration at the host path supplied by `RADARR_CONFIG_PATH`, and publishes TCP port 7878. It attaches to the external `media` network, mounts the shared media library at `/media`, and is integrated with Seerr for movie requests.
 
 ### Prowlarr
 
-Prowlarr uses the LinuxServer container image, persists its configuration at the host path supplied by `PROWLARR_CONFIG_PATH`, and publishes its web interface on TCP port 9696. It attaches to the existing external `media` network so it can reach Sonarr by its Compose service name. Indexers and application API connections are configured in the Prowlarr UI after deployment.
+Prowlarr uses the LinuxServer container image, persists configuration at the host path supplied by `PROWLARR_CONFIG_PATH`, and publishes TCP port 9696. It attaches to the external `media` network and is connected to both Sonarr and Radarr for indexer synchronization. Indexer definitions and API credentials remain in application configuration, not Git.
 
 ### Seerr
 
-Seerr is the successor to Jellyseerr. It uses the current `ghcr.io/seerr-team/seerr` image, runs with its documented non-root UID/GID 1000, enables an init process, and persists configuration at the host path supplied by `SEERR_CONFIG_PATH`. Its web interface is published on TCP port 5055.
+Seerr uses the `ghcr.io/seerr-team/seerr` image, runs with UID/GID 1000, enables an init process, and persists configuration at the host path supplied by `SEERR_CONFIG_PATH`. Its web interface is published on TCP port 5055.
 
-Seerr attaches to the external `media` network to reach Sonarr by service name. Jellyfin remains on Docker's default bridge network, so Seerr uses the `host.docker.internal` host-gateway mapping to reach Jellyfin through the host's published port 8096. Radarr is deployed on the same external `media` network and is configured separately in Seerr for movie-request fulfillment.
+Seerr attaches to the external `media` network to reach Sonarr and Radarr by service name. Jellyfin remains on Docker's default bridge network, so Seerr uses the `host.docker.internal` host-gateway mapping to reach Jellyfin through the host's published port 8096. Jellyfin, Sonarr, and Radarr are all configured as Seerr integrations.
 
 ### Minecraft
 
-The live server uses Minecraft 1.20.1, Minecraft Forge 47.4.23, and Java 17. Its current memory limit is 16 GiB. The Compose definition preserves the existing startup script and arguments.
+The Minecraft server is deployed as an independent Compose project and uses a Java 17 runtime with the existing server startup script and arguments. The live server has been migrated to NeoForge. Loader and game versions are controlled by the server installation and startup files in its persistent data directory, rather than by a version-specific Compose image.
+
+The Compose definition preserves the existing data bind mount, published port, 16 GiB memory limit, and container hardening. Do not replace the persistent server installation or startup script as part of a routine container update.
 
 ### Foundry VTT
 
@@ -77,7 +82,7 @@ Foundry uses host bind mounts for configuration, application data, logs, and app
 
 Immich runs as four Compose services: the Immich server, machine-learning service, Valkey, and PostgreSQL. Managed uploads are stored at `/srv/immich/library`; PostgreSQL is stored at `/srv/appdata/immich/postgres`; and the server cache is stored at `/srv/appdata/immich/cache`. Machine-learning models use a Docker-managed named volume.
 
-The database resides on local HDD-backed ext4 storage and uses `DB_STORAGE_TYPE=HDD`. The server is published on host loopback at `127.0.0.1:2283`. It is not directly published on the LAN interface.
+The database resides on local HDD-backed ext4 storage and uses `DB_STORAGE_TYPE=HDD`. The server is published on host loopback at `127.0.0.1:2283`, not directly on the LAN. Mobile photo and video uploads are actively running; completion and full asset validation remain outstanding.
 
 The host's Linux memory overcommit setting is configured persistently as `vm.overcommit_memory=1` for Valkey.
 
@@ -85,7 +90,7 @@ The host's Linux memory overcommit setting is configured persistently as `vm.ove
 
 Immich is exposed through Tailscale Funnel on HTTPS port `10000`, which proxies to `http://127.0.0.1:2283`. Funnel provides a public HTTPS endpoint, so the Immich login page is internet-reachable even though the container's host binding is loopback-only. Client devices do not need to run Tailscale to use the public Funnel endpoint.
 
-Immich's initial setup endpoints are disabled with `IMMICH_ALLOW_SETUP=false`. Immich authentication is still required. Funnel does not restrict access to members of the tailnet and should not be described as an identity-aware access gateway.
+Immich's initial setup endpoints are disabled with `IMMICH_ALLOW_SETUP=false`. Immich authentication is still required. Funnel does not restrict access to members of the tailnet and is not an identity-aware access gateway.
 
 Other services retain their separately configured access paths. Keep unrelated workloads isolated by default, declare shared networks explicitly, and publish only required ports. Seerr and Prowlarr are not configured for public exposure.
 
